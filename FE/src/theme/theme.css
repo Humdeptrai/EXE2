@@ -17,3 +17,4 @@
 :root[data-theme="dark"] .hf-app,
 :root[data-theme="dark"] .op-root{background:#101b26}
 :root[data-theme="dark"] .op-root.op-modal{background:#1b2b39}
+:root[data-theme="dark"] .op-root.op-modal>header{background:inherit}
