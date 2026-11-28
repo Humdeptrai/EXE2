@@ -79,4 +79,15 @@ class MatchingRequirementsTest {
         when(matchingSettings.findById(1)).thenReturn(Optional.of(new PlatformSettings()));
         assertEquals(ErrorCode.PROFILE_REQUIRED, assertThrows(AppException.class, () -> identity.requireVerified(id)).getErrorCode());
     }
+    @Test void adminExemptionAllowsMatchingWithoutInventingBiometricVerification() {
+        UUID id=UUID.randomUUID();
+        var account=User.builder().id(id).active(true).fullName("Synthetic User").phone("0912345678").location("TP HCM").build();
+        account.setIdentityAdminApproved(true);
+        when(access.active(id)).thenReturn(account);when(identities.findStateByUserId(id)).thenReturn(Optional.empty());
+        when(matchingSettings.findById(1)).thenReturn(Optional.of(new PlatformSettings()));
+        var result=identity.eligibility(id);assertTrue(result.eligible());assertTrue(result.adminApproved());
+        assertFalse(result.identityVerified());assertFalse(result.selfieVerified());assertFalse(result.documentConfirmed());
+        assertDoesNotThrow(()->identity.requireVerified(id));verify(identities,never()).save(any());
+    }
+
 }

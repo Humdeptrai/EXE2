@@ -43,4 +43,5 @@ public class WalletEntry {
 
     @Column(name = "occurred_at", nullable = false)
     private Instant occurredAt;
+    private Instant originalOccurredAt;
 }

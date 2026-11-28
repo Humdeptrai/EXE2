@@ -52,13 +52,14 @@ public class IdentityServiceImpl implements com.handsfree.be.service.IdentitySer
         boolean verified = "VERIFIED".equals(state);
         boolean selfie = verified && record.map(IdentityRepository.State::getSelfieVerifiedAt).isPresent();
         boolean document = verified && record.map(IdentityRepository.State::getDocumentNumberConfirmedAt).isPresent();
-        if (!verified) missing.add("Xác minh khuôn mặt và CCCD");
-        if (!selfie) missing.add("Selfie trực tiếp đã xác minh");
-        if (!document) missing.add("Số CCCD đã xác nhận");
+        boolean adminApproved = account.isIdentityAdminApproved();
+        if (!verified && !adminApproved) missing.add("Xác minh khuôn mặt và CCCD");
+        if (!selfie && !adminApproved) missing.add("Selfie trực tiếp đã xác minh");
+        if (!document && !adminApproved) missing.add("Số CCCD đã xác nhận");
         boolean required = matchingSettings.findById(1)
                 .map(com.handsfree.be.entity.PlatformSettings::isMatchingRequirementsEnabled).orElse(true);
-        return new Eligibility(!required || (profileComplete && verified && selfie && document), profileComplete, verified,
-                state, List.copyOf(missing), selfie, document, required);
+        return new Eligibility(!required || (profileComplete && (adminApproved || verified && selfie && document)), profileComplete, verified,
+                adminApproved ? "ADMIN_APPROVED" : state, List.copyOf(missing), selfie, document, required, adminApproved);
     }
 
     @Override
@@ -267,6 +268,7 @@ public class IdentityServiceImpl implements com.handsfree.be.service.IdentitySer
     public void requireVerified(UUID user) {
         var eligibility = eligibility(user);
         if (!eligibility.matchingRequirementsEnabled()) return;
+        if (eligibility.adminApproved()) { if (!eligibility.profileComplete()) throw new AppException(ErrorCode.PROFILE_REQUIRED); return; }
         if (!eligibility.identityVerified() || !eligibility.selfieVerified() || !eligibility.documentConfirmed()) throw new AppException(ErrorCode.IDENTITY_REQUIRED);
         if (!eligibility.profileComplete()) throw new AppException(ErrorCode.PROFILE_REQUIRED);
     }

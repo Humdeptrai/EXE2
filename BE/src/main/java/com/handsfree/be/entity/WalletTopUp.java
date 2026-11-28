@@ -49,4 +49,6 @@ public class WalletTopUp {
     private Instant createdAt;
 
     private Instant creditedAt;
+    private Instant originalCreatedAt;
+    private Instant originalCreditedAt;
 }

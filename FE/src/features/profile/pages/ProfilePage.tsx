@@ -109,7 +109,7 @@ function UserProfile() {
   }, [user?.id, user?.updatedAt, identityRefresh]);
 
   const identityFields = identityLoaded ? <>
-    <IdentityOutcomeNotice outcome={identityOutcome} previousVerified={identity?.identityVerified === true} />
+    <IdentityOutcomeNotice outcome={identity?.adminApproved ? null : identityOutcome} previousVerified={identity?.identityVerified === true} />
     <IdentityProfileCard state={identity} error={identityError} />
     <IdentityPrivateFields state={privateIdentity} progress={verificationProgress} outcomeStatus={identityOutcome?.status} onChanged={() => setIdentityRefresh(value => value + 1)} />
     <IdentityProgressFields state={verificationProgress} verified={identity?.identityVerified === true} />

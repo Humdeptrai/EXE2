@@ -3,6 +3,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { useSearchParams } from "react-router-dom";
 import { AppIcon } from "../../../components/ui/AppIcon";
 export const operatorLabels: Record<string, string> = {
+  TOPUP_DATE_CHANGE: "Chỉnh ngày giao dịch nạp tiền", IDENTITY_ADMIN_EXEMPTION: "ADMIN duyệt miễn xác thực",
   REPORT_RESOLVE: "Kết quả xử lý báo cáo",
   REGISTRATION_EMAIL_SETTINGS: "Cấu hình xác thực email đăng ký",
   MATCH_SCHEDULE_CHANGE: "Điều chỉnh lịch công việc",

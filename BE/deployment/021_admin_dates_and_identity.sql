@@ -1,0 +1,6 @@
+BEGIN;
+ALTER TABLE wallet_topups ADD COLUMN IF NOT EXISTS original_created_at TIMESTAMPTZ;
+ALTER TABLE wallet_topups ADD COLUMN IF NOT EXISTS original_credited_at TIMESTAMPTZ;
+ALTER TABLE wallet_entries ADD COLUMN IF NOT EXISTS original_occurred_at TIMESTAMPTZ;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS identity_admin_approved BOOLEAN NOT NULL DEFAULT FALSE;
+COMMIT;

@@ -45,6 +45,9 @@ public class User extends BaseEntity {
     @Column(name = "user_id", nullable = false, updatable = false)
     private UUID id;
 
+    @Column(nullable=false) @org.hibernate.annotations.ColumnDefault("false")
+    private boolean identityAdminApproved;
+
     @Column(name = "full_name", nullable = false, length = 100)
     private String fullName;
 
