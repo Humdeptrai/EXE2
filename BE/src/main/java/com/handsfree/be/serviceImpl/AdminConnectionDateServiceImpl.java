@@ -25,7 +25,7 @@ public class AdminConnectionDateServiceImpl implements AdminConnectionDateServic
   PaymentStatus status=consumer?p.getConsumerPaymentStatus():p.getProviderPaymentStatus();
   PaymentMethod method=consumer?p.getConsumerPaymentMethod():p.getProviderPaymentMethod();
   if(previous==null&&target==null)return;
-  if(previous==null||target==null||status!=PaymentStatus.PAID||method!=PaymentMethod.WALLET)throw new AppException(ErrorCode.VALIDATION_FAILED);
+  if(previous==null||target==null||(status!=PaymentStatus.PAID&&status!=PaymentStatus.REFUNDED)||method!=PaymentMethod.WALLET)throw new AppException(ErrorCode.VALIDATION_FAILED);
   if(previous.equals(target))return;
   UUID owner=consumer?m.getConsumer().getId():m.getProvider().getId();
   var e=entries.lockByKey("CONNECT:"+m.getId()+":"+owner).orElseThrow(()->new AppException(ErrorCode.PAYMENT_MISMATCH));
@@ -41,13 +41,12 @@ public class AdminConnectionDateServiceImpl implements AdminConnectionDateServic
   if(request.reason()==null||request.reason().isBlank()||request.reason().length()>500)throw new AppException(ErrorCode.VALIDATION_FAILED);
   var m=matches.lockForAdmin(id).orElseThrow(()->new AppException(ErrorCode.MATCH_NOT_FOUND));
   var p=payment(id);
-  if(p.getStatus()==PaymentStatus.REFUNDED)throw new AppException(ErrorCode.VALIDATION_FAILED);
   if(!Objects.equals(p.getConsumerPaidAt(),request.expectedConsumerAt())||!Objects.equals(p.getProviderPaidAt(),request.expectedProviderAt()))throw new AppException(ErrorCode.DATA_CONFLICT);
   var oldConsumer=p.getConsumerPaidAt();var oldProvider=p.getProviderPaidAt();
   Instant consumer=instant(request.consumerAt(),oldConsumer),provider=instant(request.providerAt(),oldProvider);
   if(Objects.equals(oldConsumer,consumer)&&Objects.equals(oldProvider,provider))return info(p);
   move(p,m,true,consumer);move(p,m,false,provider);
-  if(p.getStatus()==PaymentStatus.PAID && consumer!=null && provider!=null){
+  if((p.getStatus()==PaymentStatus.PAID||p.getPaidAt()!=null) && consumer!=null && provider!=null){
    Instant complete=consumer.isAfter(provider)?consumer:provider;
    if(p.getOriginalPaidAt()==null)p.setOriginalPaidAt(p.getPaidAt());p.setPaidAt(complete);
    if(m.getConnectionSucceededAt()!=null){if(m.getOriginalConnectionSucceededAt()==null)m.setOriginalConnectionSucceededAt(m.getConnectionSucceededAt());m.setConnectionSucceededAt(complete);}

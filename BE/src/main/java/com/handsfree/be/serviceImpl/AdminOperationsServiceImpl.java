@@ -24,6 +24,7 @@ public class AdminOperationsServiceImpl implements AdminOperationsService {
  private final BusinessProperties business;
  private final IdentityRegistryService registry;
  private final IdentityFeedbackService feedback;
+ private final AdminWalletCreditRepository credits;
  private Specification<User> pendingFilter(String search){
   if(search==null||search.length()>100)throw new AppException(ErrorCode.VALIDATION_FAILED);
   return (r,q,c)->{
@@ -73,11 +74,17 @@ public class AdminOperationsServiceImpl implements AdminOperationsService {
   if(!t.getCreditedAt().equals(request.expectedCreditedAt()))throw new AppException(ErrorCode.DATA_CONFLICT);
   var e=entries.lockByKey("TOPUP:"+order).orElseThrow(()->new AppException(ErrorCode.PAYMENT_MISMATCH));
   if(!"TOPUP".equals(e.getKind())||!e.getOwnerId().equals(t.getOwnerId())||e.getAmount().compareTo(t.getAmount())!=0)throw new AppException(ErrorCode.PAYMENT_MISMATCH);
-  Instant time=request.transactionAt().atZone(business.zoneId()).toInstant(),old=t.getCreditedAt();
+  Instant old=t.getCreditedAt();
+  Instant time=request.transactionAt().equals(LocalDateTime.ofInstant(old,business.zoneId()).withNano(0))?old:request.transactionAt().atZone(business.zoneId()).toInstant();
   if(time.equals(old))return info(t);
   if(t.getOriginalCreditedAt()==null){t.setOriginalCreditedAt(old);t.setOriginalCreatedAt(t.getCreatedAt());}
   if(e.getOriginalOccurredAt()==null)e.setOriginalOccurredAt(e.getOccurredAt());
   t.setCreatedAt(time);t.setCreditedAt(time);e.setOccurredAt(time);entries.save(e);topups.save(t);
+  // Manual settlement of a top-up also has a reconciliation receipt.
+  for(var credit:credits.findByOrderCode(order)){
+   if(!credit.getOwnerId().equals(t.getOwnerId())||credit.getAmount().compareTo(t.getAmount())!=0)throw new AppException(ErrorCode.PAYMENT_MISMATCH);
+   credit.setCreatedAt(time);credits.save(credit);
+  }
   audit.log(actor,"TOPUP_DATE_CHANGE","order="+order+" user="+t.getOwnerId()+" oldDate="+old+" newDate="+time+" reason="+request.reason().trim());
   return info(t);
  }

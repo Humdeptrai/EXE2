@@ -16,14 +16,16 @@ class AdminOperationsTest {
  WalletEntryRepository entries=mock(WalletEntryRepository.class);UserRepository users=mock(UserRepository.class);
  ManagementService audit=mock(ManagementService.class);IdentityRegistryService registry=mock(IdentityRegistryService.class);
  IdentityFeedbackService feedback=mock(IdentityFeedbackService.class);
- AdminOperationsService service=new AdminOperationsServiceImpl(access,topups,entries,users,audit,new BusinessProperties("Asia/Ho_Chi_Minh"),registry,feedback);
+ AdminWalletCreditRepository credits=mock(AdminWalletCreditRepository.class);
+ AdminOperationsService service=new AdminOperationsServiceImpl(access,topups,entries,users,audit,new BusinessProperties("Asia/Ho_Chi_Minh"),registry,feedback,credits);
  UUID actor=UUID.randomUUID(),owner=UUID.randomUUID();Instant paidAt=Instant.parse("2026-11-28T05:00:00Z");
  WalletTopUp order(){var t=WalletTopUp.builder().orderCode(123L).ownerId(owner).amount(BigDecimal.valueOf(50000)).status("PAID").createdAt(paidAt.minusSeconds(300)).creditedAt(paidAt).build();when(topups.lockById(123L)).thenReturn(Optional.of(t));return t;}
  @Test void dateUpdateMovesAllHistoryTimestampsKeepsOriginalsAndBalances(){
   var t=order();var e=WalletEntry.builder().ownerId(owner).amount(t.getAmount()).balanceAfter(BigDecimal.valueOf(70000)).occurredAt(paidAt).kind("TOPUP").build();when(entries.lockByKey("TOPUP:123")).thenReturn(Optional.of(e));
+  var credit=new AdminWalletCredit();credit.setOwnerId(owner);credit.setAmount(t.getAmount());credit.setCreatedAt(paidAt);when(credits.findByOrderCode(123L)).thenReturn(List.of(credit));
   var target=LocalDateTime.parse("2026-10-01T08:00:00");var r=service.changeDate(actor,123,new AdminOperationsService.DateRequest(target,paidAt,"Điều chỉnh ngày thống kê"));
   var expected=Instant.parse("2026-10-01T01:00:00Z");assertEquals(expected,t.getCreditedAt());assertEquals(expected,t.getCreatedAt());assertEquals(expected,e.getOccurredAt());
-  assertEquals(paidAt,t.getOriginalCreditedAt());assertEquals(paidAt.minusSeconds(300),t.getOriginalCreatedAt());assertEquals(paidAt,e.getOriginalOccurredAt());
+  assertEquals(paidAt,t.getOriginalCreditedAt());assertEquals(paidAt.minusSeconds(300),t.getOriginalCreatedAt());assertEquals(paidAt,e.getOriginalOccurredAt());assertEquals(expected,credit.getCreatedAt());
   assertEquals(BigDecimal.valueOf(70000),e.getBalanceAfter());assertEquals(BigDecimal.valueOf(50000),e.getAmount());assertEquals("PAID",t.getStatus());
   verifyNoInteractions(users);verify(audit).log(eq(actor),eq("TOPUP_DATE_CHANGE"),contains("order=123"));
   service.changeDate(actor,123,new AdminOperationsService.DateRequest(target.plusDays(1),r.creditedAt(),"Sửa lần hai"));assertEquals(paidAt,t.getOriginalCreditedAt());assertEquals(paidAt,e.getOriginalOccurredAt());

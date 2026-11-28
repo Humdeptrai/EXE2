@@ -23,7 +23,7 @@ Phí và nạp tiền là hai giao dịch riêng. Sửa ngày nạp tiền cập
 
 Biểu đồ theo ngày, tháng và tổng 7 ngày gần nhất đọc trực tiếp `wallet_entries.occurred_at`, không có bảng tổng hợp/cache cần cập nhật riêng. Tổng 7 ngày gồm hôm nay và 6 ngày trước, kể cả qua ranh giới tháng. Dashboard lấy dữ liệu mới khi mở/lấy lại focus, bấm Làm mới hoặc theo chu kỳ 60 giây.
 
-Ngày hoàn phí, lịch công việc, hạn thanh toán, ngày tạo matching, tin nhắn và thông báo là các sự kiện riêng nên không bị dời theo ngày thu phí. Giao dịch đã hoàn phí không cho sửa qua form này. Không tạo khoản thanh toán mới, không đổi số tiền, số dư, trạng thái hoặc đánh dấu bên chưa trả thành đã trả.
+Ngày hoàn phí, lịch công việc, hạn thanh toán, ngày tạo matching, tin nhắn và thông báo là các sự kiện riêng nên không bị dời theo ngày thu phí. Từ bản bổ sung chỉnh ngày ở Sổ giao dịch ví, có thể sửa ngày ghi nhận khoản phí cũ đã hoàn; thao tác này giữ nguyên trạng thái đã hoàn và không mở lại kết nối. Không tạo khoản thanh toán mới, không đổi số tiền, số dư, trạng thái hoặc đánh dấu bên chưa trả thành đã trả. Xem thêm `023_ledger_dates_and_revenue.md`.
 
 Khóa matching trước khi cập nhật, theo cùng thứ tự khóa của luồng thanh toán/hoàn phí. Khóa bút toán và kiểm tra chủ ví, loại và số tiền trước khi thay đổi. Nếu thiếu/sai bút toán hoặc dữ liệu đã bị chỉnh từ tab khác, toàn bộ thao tác bị từ chối/rollback. Nhật ký quản trị ghi mốc cũ/mới và lý do.
 
@@ -38,7 +38,7 @@ Khóa matching trước khi cập nhật, theo cùng thứ tự khóa của lu�
 
 ## Kiểm tra tự động
 
-- `AdminConnectionDateTest`: đồng bộ các bảng, giữ mốc gốc/số dư, chặn xung đột, khoản đã hoàn và tài khoản không có quyền.
+- `AdminConnectionDateTest`: đồng bộ các bảng, giữ mốc gốc/số dư, chặn xung đột và tài khoản không có quyền; sửa phí cũ đã hoàn không mở lại kết nối.
 - `OperatorListsHttpTest.transactionDateMovesFeeAcrossMonthlyAndSevenDayCharts`: kiểm tra doanh thu trước/sau khi di chuyển bút toán qua tháng và ngoài 7 ngày.
 - DOM tests `admin-operations.test.cjs`, `horizontal-table-wheel.test.cjs`: gửi đúng hai mốc ngày và dữ liệu chống ghi đè, hành vi con lăn trong/ngoài bảng.
 

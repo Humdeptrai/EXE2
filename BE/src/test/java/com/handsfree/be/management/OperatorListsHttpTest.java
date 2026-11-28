@@ -28,6 +28,7 @@ class OperatorListsHttpTest {
     @Value("${local.server.port}") int port;
     @Autowired UserRepository users;
     @Autowired com.handsfree.be.repository.WalletEntryRepository walletEntries;
+    @Autowired com.handsfree.be.repository.AdminWalletCreditRepository walletCredits;
     @Autowired com.handsfree.be.repository.AdminAuditRepository audits;
     @Autowired TransactionTemplate tx;
     @Autowired JwtService jwt;
@@ -71,6 +72,30 @@ class OperatorListsHttpTest {
         assertFalse(row.path("detail").asString().contains("enabled="));
         assertEquals(1,json.readTree(get("/admin/audit?size=5&page=1&search="+email,adminToken).body()).path("result").path("content").size());
         assertEquals(0,json.readTree(get("/admin/audit?size=5&state=IDENTITY_IMAGE_VIEW&search="+email,adminToken).body()).path("result").path("totalElements").asInt());
+    }
+    @Test void ledgerDateEndpointSynchronizesReceiptRejectsStaleFormsAndRequiresAdmin() throws Exception {
+        var original=java.time.Instant.parse("2026-11-28T01:00:00Z");
+        UUID requestId=UUID.randomUUID();
+        var entry=tx.execute(status->{
+            var owner=account("Ledger date fixture",UserRole.USER);owner.setWalletBalance(java.math.BigDecimal.valueOf(70000));users.saveAndFlush(owner);
+            var credit=new com.handsfree.be.entity.AdminWalletCredit();credit.setRequestId(requestId);credit.setActorId(owner.getId());credit.setOwnerId(owner.getId());credit.setAmount(java.math.BigDecimal.valueOf(50000));credit.setBalanceAfter(owner.getWalletBalance());credit.setReason("Synthetic accounting fixture");credit.setCreatedAt(original);walletCredits.saveAndFlush(credit);
+            return walletEntries.saveAndFlush(com.handsfree.be.entity.WalletEntry.builder().ownerId(owner.getId()).amount(credit.getAmount()).balanceAfter(owner.getWalletBalance()).kind("ADMIN_CREDIT").dedupeKey("ADMIN_CREDIT:"+requestId).occurredAt(original).build());
+        });
+        String path="/admin/ledger/"+entry.getId()+"/date";
+        var latest=get(path,adminToken);assertEquals(200,latest.statusCode(),latest.body());
+        String expected=json.readTree(latest.body()).path("result").path("expectedOccurredAt").asString();
+        String body=json.writeValueAsString(Map.of("transactionAt","2026-10-01T08:00:00","expectedOccurredAt",expected,"reason","Điều chỉnh ngày đối soát"));
+        assertEquals(403,get(path,staffToken).statusCode());assertEquals(403,patch(path,body,userToken).statusCode());
+        var changed=patch(path,body,adminToken);assertEquals(200,changed.statusCode(),changed.body());
+        var ledger=walletEntries.findById(entry.getId()).orElseThrow();var receipt=walletCredits.findById(requestId).orElseThrow();
+        assertEquals(java.time.Instant.parse("2026-10-01T01:00:00Z"),ledger.getOccurredAt());assertEquals(ledger.getOccurredAt(),receipt.getCreatedAt());assertEquals(original,ledger.getOriginalOccurredAt());
+        assertEquals(0,java.math.BigDecimal.valueOf(70000).compareTo(users.findById(entry.getOwnerId()).orElseThrow().getWalletBalance()));
+        assertEquals(409,patch(path,body,adminToken).statusCode());
+        assertEquals(ledger.getOccurredAt(),walletEntries.findById(entry.getId()).orElseThrow().getOccurredAt());
+    }
+    HttpResponse<String> patch(String path,String body,String token)throws Exception {
+        var request=HttpRequest.newBuilder(URI.create("http://localhost:"+port+"/api/v1"+path)).header("Authorization","Bearer "+token).header("Content-Type","application/json").method("PATCH",HttpRequest.BodyPublishers.ofString(body)).build();
+        return HttpClient.newHttpClient().send(request,HttpResponse.BodyHandlers.ofString());
     }
     @Test void transactionDateMovesFeeAcrossMonthlyAndSevenDayCharts() throws Exception {
         var zone=java.time.ZoneId.of("Asia/Ho_Chi_Minh");var today=java.time.LocalDate.now(zone);

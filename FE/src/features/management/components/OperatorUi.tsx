@@ -3,7 +3,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { useSearchParams } from "react-router-dom";
 import { AppIcon } from "../../../components/ui/AppIcon";
 export const operatorLabels: Record<string, string> = {
-  CONNECTION_DATE_CHANGE: "Chỉnh ngày thanh toán phí kết nối",
+  LEDGER_DATE_CHANGE: "Chỉnh ngày giao dịch ví", CONNECTION_DATE_CHANGE: "Chỉnh ngày thanh toán phí kết nối",
   TOPUP_DATE_CHANGE: "Chỉnh ngày giao dịch nạp tiền", IDENTITY_ADMIN_EXEMPTION: "ADMIN duyệt miễn xác thực",
   REPORT_RESOLVE: "Kết quả xử lý báo cáo",
   REGISTRATION_EMAIL_SETTINGS: "Cấu hình xác thực email đăng ký",
