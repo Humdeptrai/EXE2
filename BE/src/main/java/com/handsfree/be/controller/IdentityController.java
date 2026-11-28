@@ -60,7 +60,7 @@ public class IdentityController {
             @RequestPart("face") MultipartFile face, @RequestPart("video") MultipartFile video, @RequestParam("consent") boolean consent) {
         return ApiResponse.success(200, "Đã đối chiếu hồ sơ", identity.submit(id(a), front, back, face, video, consent));
     }
-    @GetMapping("/staff/identities")
+    @GetMapping({"/staff/identities", "/staff/identity-accounts"})
     public ApiResponse<?> list(Authentication a, @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue="") String search, @RequestParam(defaultValue="") String state,@RequestParam(name="size", defaultValue="10") int size) {
         return ApiResponse.success(200, "Trạng thái xác thực", identity.list(id(a),page,search,state,size));
     }

@@ -74,6 +74,32 @@ class OperatorListsHttpTest {
         assertEquals(1,json.readTree(get("/admin/audit?size=5&page=1&search="+email,adminToken).body()).path("result").path("content").size());
         assertEquals(0,json.readTree(get("/admin/audit?size=5&state=IDENTITY_IMAGE_VIEW&search="+email,adminToken).body()).path("result").path("totalElements").asInt());
     }
+    @Test void identityAccountsIncludeAll99AccountsAndApprovingAnOldRejectedScanChangesItsEffectiveStatus() throws Exception {
+        String tag="full-identity-list-"+UUID.randomUUID();
+        var cohort=tx.execute(status->{
+            var list=new ArrayList<User>();
+            for(int i=0;i<99;i++){
+                var u=account(tag+" "+i,UserRole.USER);
+                if(i>=6 && i<98){u.setIdentityAdminApproved(true);users.saveAndFlush(u);}
+                if(i<6){var raw=new com.handsfree.be.entity.IdentityVerification();raw.setUserId(u.getId());raw.setStatus(i==5?"REJECTED":"VERIFIED");raw.setReason("Historical scan result");raw.setSubmittedAt(java.time.Instant.now());identityRecords.saveAndFlush(raw);}
+                list.add(u);
+            }
+            return list;
+        });
+        String base="/staff/identity-accounts?size=100&search="+tag;
+        var response=get(base,adminToken);assertEquals(200,response.statusCode(),response.body());var all=json.readTree(response.body()).path("result");
+        assertEquals(99,all.path("totalElements").asInt());assertEquals(99,all.path("content").size());
+        assertEquals(97,json.readTree(get(base+"&state=VERIFIED",adminToken).body()).path("result").path("totalElements").asInt());
+        assertEquals(1,json.readTree(get(base+"&state=NOT_SUBMITTED",adminToken).body()).path("result").path("totalElements").asInt());
+        assertEquals(1,json.readTree(get(base+"&state=REJECTED",adminToken).body()).path("result").path("totalElements").asInt());
+        String body=json.writeValueAsString(Map.of("all",false,"userIds",List.of(cohort.get(5).getId()),"reason","ADMIN đã kiểm tra và duyệt","search",tag));
+        var request=HttpRequest.newBuilder(URI.create("http://localhost:"+port+"/api/v1/admin/identities/approve-selection")).header("Authorization","Bearer "+adminToken).header("Content-Type","application/json").POST(HttpRequest.BodyPublishers.ofString(body)).build();
+        var approved=HttpClient.newHttpClient().send(request,HttpResponse.BodyHandlers.ofString());assertEquals(200,approved.statusCode(),approved.body());
+        assertEquals(98,json.readTree(get(base+"&state=VERIFIED",adminToken).body()).path("result").path("totalElements").asInt());
+        assertEquals(0,json.readTree(get(base+"&state=REJECTED",adminToken).body()).path("result").path("totalElements").asInt());
+        assertEquals("REJECTED",identityRecords.findById(cohort.get(5).getId()).orElseThrow().getStatus());
+        assertEquals(99,json.readTree(get(base,adminToken).body()).path("result").path("totalElements").asInt());
+    }
     @Test void approvalExcludesUncheckedUsersAndIncludesApprovedAccountsWithoutScansInVerifiedQueue() throws Exception {
         String tag="selection-"+UUID.randomUUID();
         var cohort=tx.execute(status->{

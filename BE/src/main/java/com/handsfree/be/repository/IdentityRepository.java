@@ -30,19 +30,17 @@ public interface IdentityRepository extends JpaRepository<IdentityVerification, 
     }
     @Query(value="""
         select u.id as userId, u.fullName as accountName,
-            case when u.identityAdminApproved=true then 'VERIFIED' else coalesce(s.status,i.status) end as status,
-            case when u.identityAdminApproved=true then 'ADMIN đã duyệt xác thực tài khoản.' else coalesce(s.reason,i.reason) end as reason,
+            case when u.identityAdminApproved=true then 'VERIFIED' else coalesce(s.status,i.status,'NOT_SUBMITTED') end as status,
+            case when u.identityAdminApproved=true then 'ADMIN đã duyệt xác thực tài khoản.' when i.userId is null and s.userId is null then 'Chưa gửi hồ sơ xác thực và chưa được ADMIN duyệt.' else coalesce(s.reason,i.reason) end as reason,
             coalesce(s.submittedAt,i.submittedAt) as submittedAt, i.verifiedAt as verifiedAt,
             u.identityAdminApproved as adminApproved, (i.userId is not null) as hasDossier
         from User u left join IdentityVerification i on i.userId=u.id left join IdentitySubmission s on s.userId=u.id
-        where (i.userId is not null or u.identityAdminApproved=true)
-          and (:state='' or (case when u.identityAdminApproved=true then 'VERIFIED' else coalesce(s.status,i.status) end)=:state)
+        where (:state='' or (case when u.identityAdminApproved=true then 'VERIFIED' else coalesce(s.status,i.status,'NOT_SUBMITTED') end)=:state)
           and (:q='' or lower(u.fullName) like :q escape '!' or lower(u.email) like :q escape '!' or lower(cast(u.id as string)) like :q escape '!')
         order by coalesce(s.submittedAt,i.submittedAt,u.createdAt) desc, u.id
         """, countQuery="""
         select count(u) from User u left join IdentityVerification i on i.userId=u.id left join IdentitySubmission s on s.userId=u.id
-        where (i.userId is not null or u.identityAdminApproved=true)
-          and (:state='' or (case when u.identityAdminApproved=true then 'VERIFIED' else coalesce(s.status,i.status) end)=:state)
+        where (:state='' or (case when u.identityAdminApproved=true then 'VERIFIED' else coalesce(s.status,i.status,'NOT_SUBMITTED') end)=:state)
           and (:q='' or lower(u.fullName) like :q escape '!' or lower(u.email) like :q escape '!' or lower(cast(u.id as string)) like :q escape '!')
         """)
     org.springframework.data.domain.Page<QueueState> searchQueue(@Param("state") String state,@Param("q") String q,org.springframework.data.domain.Pageable page);

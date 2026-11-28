@@ -30,7 +30,7 @@ test('select all never approves immediately; exclusions survive pages and every 
 });
 test('an admin-approved account without evidence is shown verified and opens approval details without fetching missing images',async()=>{
  const dom=setup(),React=req('react'),{act}=React,{createRoot}=req('react-dom/client'),{MemoryRouter}=req('react-router-dom'),requests=[];
- global.selectionApi={async get(url){requests.push(url);return {data:{result:{content:url==='/staff/identities'?[{userId:'approved-no-evidence',accountName:'Admin Approved User',status:'VERIFIED',reason:'ADMIN đã duyệt xác thực tài khoản.',adminApproved:true,hasDossier:false}]:[],page:0,size:10,totalElements:url==='/staff/identities'?1:0,totalPages:1,last:true,first:true}}};}};
+ global.selectionApi={async get(url){requests.push(url);return {data:{result:{content:url==='/staff/identity-accounts'?[{userId:'approved-no-evidence',accountName:'Admin Approved User',status:'VERIFIED',reason:'ADMIN đã duyệt xác thực tài khoản.',adminApproved:true,hasDossier:false}]:[],page:0,size:10,totalElements:url==='/staff/identity-accounts'?1:0,totalPages:1,last:true,first:true}}};}};
  const {Page,AuthContext}=await bundle(),renderer=createRoot(document.getElementById('root'));
  try{
   await act(async()=>renderer.render(React.createElement(MemoryRouter,null,React.createElement(AuthContext.Provider,{value:{user:{id:'admin',role:'ADMIN'}}},React.createElement(Page)))));
@@ -49,5 +49,19 @@ test('a partial batch failure remains visible after refreshing the pending list 
   await act(async()=>renderer.render(React.createElement(Bulk,{onApproved(){refreshed++;}})));await click('Chọn tất cả');await click('Duyệt 2 đã chọn');
   await act(async()=>{const el=document.querySelector('textarea');Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(el,'Đã kiểm tra');el.dispatchEvent(new Event('input',{bubbles:true}));});
   await click('Xác nhận duyệt');assert.equal(posts,2);assert.equal(refreshed,1);assert.match(document.querySelector('[role=alert]').textContent,/Đã duyệt 1 tài khoản/);assert.ok(document.querySelector('[role=dialog]'));assert.equal(document.querySelector('.hf-user-notice-success'),null);
+ }finally{await act(async()=>renderer.unmount());dom.window.close();delete global.selectionApi;}
+});
+test('all 99 accounts are listed through the full-account endpoint, with unsubmitted accounts distinct from admin-approved ones',async()=>{
+ const dom=setup(),React=req('react'),{act}=React,{createRoot}=req('react-dom/client'),{MemoryRouter}=req('react-router-dom'),requests=[];
+ const records=Array.from({length:99},(_,i)=>({userId:'account-'+i,accountName:'Account '+i,status:i===98?'NOT_SUBMITTED':'VERIFIED',reason:i===98?'Chưa gửi hồ sơ':'ADMIN đã duyệt xác thực tài khoản.',adminApproved:i<98,hasDossier:false}));
+ global.selectionApi={async get(url){requests.push(url);const content=url==='/staff/identity-accounts'?records:[];return {data:{result:{content,page:0,size:100,totalElements:content.length,totalPages:1,last:true,first:true}}};}};
+ const {Page,AuthContext}=await bundle(),renderer=createRoot(document.getElementById('root'));
+ try{
+  await act(async()=>renderer.render(React.createElement(MemoryRouter,{initialEntries:['/admin/identities?size=100']},React.createElement(AuthContext.Provider,{value:{user:{id:'admin',role:'ADMIN'}}},React.createElement(Page)))));
+  await act(async()=>new Promise(r=>setTimeout(r,40)));
+  const table=[...document.querySelectorAll('table')].find(t=>t.textContent.includes('Account 98'));
+  assert.ok(table);assert.equal(table.querySelectorAll('tbody tr').length,99);assert.equal([...table.querySelectorAll('tbody tr')].filter(r=>r.textContent.includes('Đã xác thực')).length,98);
+  assert.match([...table.querySelectorAll('tbody tr')].at(-1).textContent,/Chưa gửi/);assert.match(table.closest('.op-table-card').textContent,/99 kết quả/);
+  assert.ok(requests.includes('/staff/identity-accounts'));assert.equal(requests.includes('/staff/identities'),false);assert.equal(table.querySelectorAll('tbody tr:last-child button').length,0);
  }finally{await act(async()=>renderer.unmount());dom.window.close();delete global.selectionApi;}
 });
