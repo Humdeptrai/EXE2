@@ -24,11 +24,14 @@ Giữ `wallet_entries.original_occurred_at` từ lần sửa đầu, giữ các 
 - Ví dụ tháng có 30.000đ, 25.000đ rồi ngày 28 thu 195.000đ và hoàn 10.000đ: cột ngày 28 = 185.000đ; điểm đường lũy kế = 240.000đ.
 - Cột và đường dùng chung trục VNĐ, hỗ trợ giá trị âm. Chọn/rê chuột/bấm phím ở điểm hoặc chọn ngày để xem số tiền chính xác. Có bảng chi tiết mở rộng và tổng tháng để đối chiếu.
 - Giao dịch được admin chuyển sang ngày tương lai vẫn được vẽ tại đúng ngày và cộng vào tổng tháng; ngày tương lai không có giao dịch không bị tự vẽ thành 0.
-- Nút Tiền nạp vào ví dùng cùng cách trình bày; không cộng tiền nạp vào doanh thu phí kết nối.
+- Hai biểu đồ **Phí kết nối thuần** và **Tiền nạp vào ví** hiển thị đồng thời, có tiêu đề ngay trên đồ thị và chỉ hiển thị chi tiết của loại tiền tương ứng. Chọn một ngày sẽ cập nhật cả hai biểu đồ để đối chiếu. Không cộng tiền nạp vào doanh thu phí kết nối.
+- Trường hợp ngày 22 không có phí nhưng có nạp 50.000đ: biểu đồ phí thuần vẽ 0đ; biểu đồ nạp vẽ 50.000đ tại ngày 22. Khi admin chuyển khoản nạp sang ngày khác và dữ liệu được làm mới, cột ngày cũ/mới, lũy kế và bảng chi tiết cập nhật cùng dữ liệu giao dịch.
 
 ## Kiểm tra
 
 Frontend build thành công, ESLint các component/model thay đổi qua, DOM tests kiểm tra nút từ Sổ ví, chống lưu trùng, xung đột/tải lại, tỷ lệ cột/đường theo đúng số tiền, dữ liệu âm, tương lai và tổng tháng.
+
+`FE/tests/revenue-chart.test.cjs` bổ sung hồi quy khoản nạp 50.000đ chuyển từ ngày 28 sang ngày 22: kiểm tra giá trị/cột thực tế, lũy kế, bảng chi tiết và ngày cũ trở về 0; biểu đồ phí riêng giữ nguyên tổng tháng. Bản tách hai biểu đồ chỉ thay frontend, không có thay đổi API/schema hay phép tính tiền.
 
 Đã bổ sung `AdminLedgerDateTest`, cập nhật `AdminOperationsTest`/`AdminConnectionDateTest`, và HTTP test `OperatorListsHttpTest.ledgerDateEndpointSynchronizesReceiptRejectsStaleFormsAndRequiresAdmin`. Maven tại môi trường thực hiện bị lỗi DNS `repo.maven.apache.org`, nên chưa xác nhận compile hoặc chạy được các test backend. Chạy tại môi trường có Maven Central:
 

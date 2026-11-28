@@ -12,20 +12,48 @@ test('daily bars show 185000 while cumulative line and month total show 240000 o
  const days=month();days[25].fees=30000;days[26].fees=25000;days[27].fees=195000;days[27].refunds=10000;days[25].topups=540000;days[27].topups=40000;
  try{
   await act(async()=>renderer.render(React.createElement(Chart,{days,today:'2026-11-28'})));
-  const text=id=>document.querySelector(`[data-testid=${id}]`).textContent.replace(/\s/g,'');
+  const fees=document.querySelector('[data-revenue-metric=fees]'),topups=document.querySelector('[data-revenue-metric=topups]');
+  assert.ok(fees);assert.ok(topups);
+  const text=id=>fees.querySelector(`[data-testid=${id}]`).textContent.replace(/\s/g,'');
   assert.match(text('chart-month-total'),/240\.000/);assert.match(text('chart-selected-daily'),/185\.000/);assert.match(text('chart-selected-cumulative'),/240\.000/);assert.match(text('chart-point-label'),/240\.000/);
-  const bar=document.querySelector('rect[data-series=daily][data-date="2026-11-28"]'),point=document.querySelector('g[data-date="2026-11-28"] circle');
+  const bar=fees.querySelector('rect[data-series=daily][data-date="2026-11-28"]'),point=fees.querySelector('g[data-date="2026-11-28"] circle');
   assert.equal(Number(bar.dataset.value),185000);assert.equal(Number(point.dataset.value),240000);
   // Axis maximum is 250000: 185000 and 240000 must have different proportional heights.
   assert.ok(Math.abs(Number(bar.getAttribute('height'))-185000/250000*220)<.001);assert.ok(Math.abs(Number(point.getAttribute('cy'))-(256-240000/250000*220))<.001);
-  await act(async()=>document.querySelector('g[data-date="2026-11-26"]').dispatchEvent(new MouseEvent('click',{bubbles:true})));
+  await act(async()=>fees.querySelector('g[data-date="2026-11-26"]').dispatchEvent(new MouseEvent('click',{bubbles:true})));
   assert.match(text('chart-selected-daily'),/30\.000/);assert.match(text('chart-selected-cumulative'),/30\.000/);
-  await act(async()=>document.querySelector('g[data-date="2026-11-27"]').dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true})));
+  await act(async()=>fees.querySelector('g[data-date="2026-11-27"]').dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true})));
   assert.match(text('chart-selected-cumulative'),/55\.000/);
-  await act(async()=>[...document.querySelectorAll('button')].find(b=>b.textContent==='Tiền nạp vào ví').click());
-  assert.match(text('chart-month-total'),/580\.000/);assert.equal(document.querySelectorAll('circle[data-series=cumulative-point]').length,28);
-  assert.equal([...document.querySelectorAll('.op-chart-days button')].find(b=>b.textContent==='29').disabled,true);
-  assert.match(document.querySelector('tfoot').textContent,/240\.000/);
+  assert.match(topups.querySelector('[data-testid=chart-month-total]').textContent,/580\.000/);assert.equal(topups.querySelectorAll('circle[data-series=cumulative-point]').length,28);
+  assert.equal([...fees.querySelectorAll('.op-chart-days button')].find(b=>b.textContent==='29').disabled,true);
+  assert.match(fees.querySelector('tfoot').textContent,/240\.000/);assert.match(topups.querySelector('tfoot').textContent,/580\.000/);
+  assert.doesNotMatch(fees.querySelector('.op-day-breakdown').textContent,/Nạp vào ví/);assert.doesNotMatch(topups.querySelector('.op-day-breakdown').textContent,/Phí thuần/);
+  assert.equal(document.querySelector('.op-revenue-chart-nav a:last-child').getAttribute('href'),'#'+topups.id);
+ }finally{await act(async()=>renderer.unmount());dom.window.close();}
+});
+test('a 50000 top-up moved to November 22 plots 50000 there immediately, alongside a separately labelled zero-fee chart',async()=>{
+ const dom=new JSDOM('<div id="root"></div>');for(const k of ['window','document','HTMLElement','Event','MouseEvent','KeyboardEvent'])global[k]=dom.window[k];global.IS_REACT_ACT_ENVIRONMENT=true;
+ const React=req('react'),{act}=React,{createRoot}=req('react-dom/client'),{Chart}=await bundle(),renderer=createRoot(document.getElementById('root'));
+ const days=month();days[25].fees=30000;days[26].fees=25000;days[27].fees=195000;days[27].refunds=10000;days[27].topups=50000;
+ try{
+  await act(async()=>renderer.render(React.createElement(Chart,{days,today:'2026-11-28'})));
+  const panel=metric=>document.querySelector(`[data-revenue-metric=${metric}]`);
+  const text=(metric,id)=>panel(metric).querySelector(`[data-testid=${id}]`).textContent.replace(/\s/g,'');
+  await act(async()=>panel('fees').querySelector('g[data-date="2026-11-22"]').dispatchEvent(new MouseEvent('click',{bubbles:true})));
+  assert.match(text('topups','chart-selected-daily'),/^0/);
+  // Simulate refreshed analytics after the transaction is corrected from the 28th to the 22nd.
+  const edited=days.map((day,i)=>({...day,topups:i===21?50000:0}));
+  await act(async()=>renderer.render(React.createElement(Chart,{days:edited,today:'2026-11-28'})));
+  assert.match(panel('topups').querySelector('h3').textContent,/Tiền nạp vào ví/);
+  assert.match(text('topups','chart-selected-daily'),/50\.000/);assert.match(text('topups','chart-selected-cumulative'),/50\.000/);assert.match(text('topups','chart-point-label'),/50\.000/);
+  const moved=panel('topups').querySelector('rect[data-series=daily][data-date="2026-11-22"]');assert.equal(Number(moved.dataset.value),50000);assert.ok(Number(moved.getAttribute('height'))>0);
+  assert.equal(panel('topups').querySelector('rect[data-series=daily][data-date="2026-11-28"]').dataset.value,'0');
+  assert.equal(panel('fees').querySelector('rect[data-series=daily][data-date="2026-11-22"]').dataset.value,'0');assert.match(text('fees','chart-selected-daily'),/^0/);assert.match(text('fees','chart-month-total'),/240\.000/);
+  assert.match(text('topups','chart-month-total'),/50\.000/);assert.match(panel('topups').querySelector('.op-day-breakdown').textContent,/50\.000/);
+  assert.match(panel('topups').querySelector('g[data-date="2026-11-22"] title').textContent,/Tiền nạp vào ví.*50\.000/);
+  // The same selection drives both charts, including keyboard selection in the top-up plot.
+  await act(async()=>panel('topups').querySelector('g[data-date="2026-11-28"]').dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true})));
+  assert.match(text('fees','chart-selected-daily'),/185\.000/);assert.match(text('topups','chart-selected-daily'),/^0/);
  }finally{await act(async()=>renderer.unmount());dom.window.close();}
 });
 test('refund-only days, real future entries, reordered dates and empty periods keep accurate totals and finite axes',async()=>{
