@@ -10,11 +10,12 @@ interface GoogleAuthButtonProps {
 
 export function GoogleAuthButton({ onCredential, onError, disabled }: GoogleAuthButtonProps) {
   const shell = useRef<HTMLDivElement>(null);
-  const [buttonWidth, setButtonWidth] = useState(300);
+  const [buttonWidth, setButtonWidth] = useState(0);
   useEffect(() => {
     const element = shell.current;
     if (!element) return;
-    const resize = () => setButtonWidth(Math.max(200, Math.min(400, Math.floor(element.clientWidth - 32))));
+    // Match the available space without scaling Google's cross-origin iframe.
+    const resize = () => setButtonWidth(Math.min(400, Math.floor(element.clientWidth)));
     resize();
     const observer = new ResizeObserver(resize);
     observer.observe(element);
@@ -36,8 +37,8 @@ export function GoogleAuthButton({ onCredential, onError, disabled }: GoogleAuth
 
   return (
     <div inert={disabled} aria-disabled={disabled} className={disabled ? "pointer-events-none opacity-60" : ""}>
-      <div ref={shell} className="google-button-shell flex min-h-14 w-full items-center justify-center overflow-hidden rounded-full border border-[#b7c3cd] bg-white px-2 sm:min-h-[70px] sm:px-4">
-        <GoogleLogin
+      <div ref={shell} className="google-button-shell mx-auto flex min-h-11 w-full min-w-0 max-w-[400px] items-center justify-center">
+        {buttonWidth > 0 && <GoogleLogin
           onSuccess={(response) => {
             if (!response.credential) {
               onError("Google không trả về credential hợp lệ.");
@@ -51,8 +52,9 @@ export function GoogleAuthButton({ onCredential, onError, disabled }: GoogleAuth
           size="large"
           theme="outline"
           width={String(buttonWidth)}
+          containerProps={{ style: { display: "flex", justifyContent: "center", width: "100%" } }}
           useOneTap={false}
-        />
+        />}
       </div>
     </div>
   );

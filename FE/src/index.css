@@ -45,9 +45,4 @@ button { cursor: pointer; }
 button:disabled { cursor: not-allowed; }
 textarea { font: inherit; }
 
-.google-button-shell > div,
-.google-button-shell iframe {
-  max-width: 100% !important;
-}
-
 ::selection { background: #bfe7ec; color: #073b46; }
