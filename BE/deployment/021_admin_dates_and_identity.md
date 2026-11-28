@@ -1,5 +1,8 @@
 # Ngày giao dịch và duyệt miễn xác thực hàng loạt
 
+> Các chức năng ADMIN sửa ngày giờ trong tài liệu này đã được gỡ. Xem [025_remove_admin_date_editing.md](025_remove_admin_date_editing.md). Schema/lịch sử đã lưu và các chức năng khác vẫn được giữ.
+
+
 Chạy `021_admin_dates_and_identity.sql` trên Neon trước khi deploy backend, sau đó deploy FE cùng phiên bản. Không tự sửa dữ liệu hay tự duyệt tài khoản khi chạy SQL.
 
 ## Chỉnh ngày nạp tiền

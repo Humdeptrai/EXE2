@@ -1,5 +1,8 @@
 # Chỉnh ngày thanh toán phí kết nối
 
+> Các chức năng ADMIN sửa ngày giờ trong tài liệu này đã được gỡ. Xem [025_remove_admin_date_editing.md](025_remove_admin_date_editing.md). Schema/lịch sử đã lưu và các chức năng khác vẫn được giữ.
+
+
 ## Triển khai
 
 1. Đảm bảo đã chạy `021_admin_dates_and_identity.sql` (có `wallet_entries.original_occurred_at`).

@@ -1,5 +1,8 @@
 # Chỉnh ngày tại Sổ giao dịch ví và biểu đồ lũy kế
 
+> Các chức năng ADMIN sửa ngày giờ trong tài liệu này đã được gỡ. Xem [025_remove_admin_date_editing.md](025_remove_admin_date_editing.md). Schema/lịch sử đã lưu và các chức năng khác vẫn được giữ.
+
+
 Không có SQL mới cho bản này. Database cần đã chạy SQL 021 và 022 trước đó. Triển khai cả backend và frontend cùng commit.
 
 ## Chỉnh ngày giờ

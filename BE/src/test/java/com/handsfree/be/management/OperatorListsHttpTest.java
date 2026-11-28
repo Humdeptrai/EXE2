@@ -30,6 +30,7 @@ class OperatorListsHttpTest {
     @Autowired com.handsfree.be.repository.WalletEntryRepository walletEntries;
     @Autowired com.handsfree.be.repository.AdminWalletCreditRepository walletCredits;
     @Autowired com.handsfree.be.repository.IdentityRepository identityRecords;
+    @Autowired com.handsfree.be.config.RetiredDateAuditCleanup retiredDateCleanup;
     @Autowired com.handsfree.be.repository.AdminAuditRepository audits;
     @Autowired TransactionTemplate tx;
     @Autowired JwtService jwt;
@@ -73,6 +74,28 @@ class OperatorListsHttpTest {
         assertFalse(row.path("detail").asString().contains("enabled="));
         assertEquals(1,json.readTree(get("/admin/audit?size=5&page=1&search="+email,adminToken).body()).path("result").path("content").size());
         assertEquals(0,json.readTree(get("/admin/audit?size=5&state=IDENTITY_IMAGE_VIEW&search="+email,adminToken).body()).path("result").path("totalElements").asInt());
+    }
+    @Test void removedDateApisAreBlockedEvenForAdminAndListsStillWork() throws Exception {
+        UUID id=UUID.randomUUID();
+        for(String path:List.of("/admin/matches/"+id+"/schedule","/admin/matches/"+id+"/payment-dates","/admin/topups/123/date","/admin/ledger/"+id+"/date")){
+            assertEquals(403,get(path,adminToken).statusCode(),path);assertEquals(403,patch(path,"{}",adminToken).statusCode(),path);
+        }
+        for(String path:List.of("/admin/matches","/admin/topups","/admin/ledger"))assertEquals(200,get(path,adminToken).statusCode(),path);
+    }
+    @Test void cleanupDeletesOnlyRetiredDateLogsAndKeepsOtherAuditEvents() throws Exception {
+        var ids=tx.execute(status->{
+            var actor=account("Retired log fixture",UserRole.ADMIN);var created=new ArrayList<UUID>();
+            for(String action:List.of("TOPUP_DATE_CHANGE","CONNECTION_DATE_CHANGE","LEDGER_DATE_CHANGE","MATCH_SCHEDULE_CHANGE","ADMIN_WALLET_CREDIT")){
+                var log=audits.saveAndFlush(com.handsfree.be.entity.AdminAudit.builder().actorId(actor.getId()).action(action).detail("Synthetic fixture").occurredAt(java.time.Instant.now()).build());created.add(log.getId());
+            }
+            return created;
+        });
+        long usersBefore=users.count(),entriesBefore=walletEntries.count();
+        var hidden=get("/admin/audit?state=TOPUP_DATE_CHANGE",adminToken);assertEquals(200,hidden.statusCode(),hidden.body());assertEquals(0,json.readTree(hidden.body()).path("result").path("totalElements").asInt());
+        retiredDateCleanup.run(null);
+        for(int i=0;i<4;i++)assertFalse(audits.existsById(ids.get(i)));
+        assertTrue(audits.existsById(ids.get(4)));assertEquals(usersBefore,users.count());assertEquals(entriesBefore,walletEntries.count());
+        retiredDateCleanup.run(null);assertTrue(audits.existsById(ids.get(4)));
     }
     @Test void identityAccountsIncludeAll99AccountsAndApprovingAnOldRejectedScanChangesItsEffectiveStatus() throws Exception {
         String tag="full-identity-list-"+UUID.randomUUID();
@@ -121,26 +144,6 @@ class OperatorListsHttpTest {
         for(var row:queue.path("content")){assertEquals("VERIFIED",row.path("status").asString());assertTrue(row.path("adminApproved").asBoolean());}
         String token=jwt.issueTokens(cohort.get(0)).accessToken();var eligibility=json.readTree(get("/identity/eligibility",token).body()).path("result");assertTrue(eligibility.path("identityVerified").asBoolean());assertFalse(eligibility.path("selfieVerified").asBoolean());assertFalse(eligibility.path("documentConfirmed").asBoolean());
         var mine=json.readTree(get("/identity/me",token).body()).path("result");assertEquals("VERIFIED",mine.path("verification").path("status").asString());assertFalse(mine.path("selfieUploaded").asBoolean());
-    }
-    @Test void ledgerDateEndpointSynchronizesReceiptRejectsStaleFormsAndRequiresAdmin() throws Exception {
-        var original=java.time.Instant.parse("2026-11-28T01:00:00Z");
-        UUID requestId=UUID.randomUUID();
-        var entry=tx.execute(status->{
-            var owner=account("Ledger date fixture",UserRole.USER);owner.setWalletBalance(java.math.BigDecimal.valueOf(70000));users.saveAndFlush(owner);
-            var credit=new com.handsfree.be.entity.AdminWalletCredit();credit.setRequestId(requestId);credit.setActorId(owner.getId());credit.setOwnerId(owner.getId());credit.setAmount(java.math.BigDecimal.valueOf(50000));credit.setBalanceAfter(owner.getWalletBalance());credit.setReason("Synthetic accounting fixture");credit.setCreatedAt(original);walletCredits.saveAndFlush(credit);
-            return walletEntries.saveAndFlush(com.handsfree.be.entity.WalletEntry.builder().ownerId(owner.getId()).amount(credit.getAmount()).balanceAfter(owner.getWalletBalance()).kind("ADMIN_CREDIT").dedupeKey("ADMIN_CREDIT:"+requestId).occurredAt(original).build());
-        });
-        String path="/admin/ledger/"+entry.getId()+"/date";
-        var latest=get(path,adminToken);assertEquals(200,latest.statusCode(),latest.body());
-        String expected=json.readTree(latest.body()).path("result").path("expectedOccurredAt").asString();
-        String body=json.writeValueAsString(Map.of("transactionAt","2026-10-01T08:00:00","expectedOccurredAt",expected,"reason","Điều chỉnh ngày đối soát"));
-        assertEquals(403,get(path,staffToken).statusCode());assertEquals(403,patch(path,body,userToken).statusCode());
-        var changed=patch(path,body,adminToken);assertEquals(200,changed.statusCode(),changed.body());
-        var ledger=walletEntries.findById(entry.getId()).orElseThrow();var receipt=walletCredits.findById(requestId).orElseThrow();
-        assertEquals(java.time.Instant.parse("2026-10-01T01:00:00Z"),ledger.getOccurredAt());assertEquals(ledger.getOccurredAt(),receipt.getCreatedAt());assertEquals(original,ledger.getOriginalOccurredAt());
-        assertEquals(0,java.math.BigDecimal.valueOf(70000).compareTo(users.findById(entry.getOwnerId()).orElseThrow().getWalletBalance()));
-        assertEquals(409,patch(path,body,adminToken).statusCode());
-        assertEquals(ledger.getOccurredAt(),walletEntries.findById(entry.getId()).orElseThrow().getOccurredAt());
     }
     HttpResponse<String> patch(String path,String body,String token)throws Exception {
         var request=HttpRequest.newBuilder(URI.create("http://localhost:"+port+"/api/v1"+path)).header("Authorization","Bearer "+token).header("Content-Type","application/json").method("PATCH",HttpRequest.BodyPublishers.ofString(body)).build();

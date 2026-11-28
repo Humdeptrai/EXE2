@@ -57,6 +57,12 @@ public class SecurityConfig {
                                 "/ws",
                                 "/ws/**"
                         ).permitAll()
+                        .requestMatchers(
+                                "/api/v1/admin/matches/*/schedule",
+                                "/api/v1/admin/matches/*/payment-dates",
+                                "/api/v1/admin/topups/*/date",
+                                "/api/v1/admin/ledger/*/date"
+                        ).denyAll()
                         .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
                         .requestMatchers("/api/v1/staff/**").hasAnyRole("ADMIN", "STAFF")
                         .anyRequest().authenticated()

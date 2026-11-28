@@ -4,7 +4,6 @@ import com.handsfree.be.repository.*;
 import com.handsfree.be.entity.*;
 import com.handsfree.be.constant.UserRole;
 import com.handsfree.be.exception.*;
-import com.handsfree.be.properties.BusinessProperties;
 import com.handsfree.be.dto.response.PageResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -17,14 +16,10 @@ import java.util.*;
 @Service @RequiredArgsConstructor
 public class AdminOperationsServiceImpl implements AdminOperationsService {
  private final AccountAccess access;
- private final WalletTopUpRepository topups;
- private final WalletEntryRepository entries;
  private final UserRepository users;
  private final ManagementService audit;
- private final BusinessProperties business;
  private final IdentityRegistryService registry;
  private final IdentityFeedbackService feedback;
- private final AdminWalletCreditRepository credits;
  private Specification<User> pendingFilter(String search){
   if(search==null||search.length()>100)throw new AppException(ErrorCode.VALIDATION_FAILED);
   return (r,q,c)->{
@@ -73,29 +68,5 @@ public class AdminOperationsServiceImpl implements AdminOperationsService {
    feedback.send(u.getId(),"VERIFIED","ADMIN đã duyệt xác thực tài khoản. Tài khoản được tính là đã xác thực theo phê duyệt quản trị; kết quả quét khuôn mặt và giấy tờ cũ được giữ nguyên.",true);
   }
   users.flush();return new ApprovalResult(count,users.count(filter));
- }
- private DateInfo info(WalletTopUp t){return new DateInfo(t.getOrderCode(),LocalDateTime.ofInstant(t.getCreditedAt(),business.zoneId()).withNano(0),t.getCreditedAt(),t.getOriginalCreditedAt(),business.zoneId().getId());}
- private void paid(WalletTopUp t){if(t.getCreditedAt()==null||!"PAID".equals(t.getStatus()))throw new AppException(ErrorCode.VALIDATION_FAILED);}
- @Override @Transactional(readOnly=true) public DateInfo date(UUID actor,long order){access.operator(actor,true);var t=topups.findById(order).orElseThrow(()->new AppException(ErrorCode.PAYMENT_MISMATCH));paid(t);return info(t);}
- @Override @Transactional public DateInfo changeDate(UUID actor,long order,DateRequest request){
-  access.operator(actor,true);
-  if(request.transactionAt()==null||request.reason()==null||request.reason().isBlank()||request.reason().length()>500)throw new AppException(ErrorCode.VALIDATION_FAILED);
-  var t=topups.lockById(order).orElseThrow(()->new AppException(ErrorCode.PAYMENT_MISMATCH));paid(t);
-  if(!t.getCreditedAt().equals(request.expectedCreditedAt()))throw new AppException(ErrorCode.DATA_CONFLICT);
-  var e=entries.lockByKey("TOPUP:"+order).orElseThrow(()->new AppException(ErrorCode.PAYMENT_MISMATCH));
-  if(!"TOPUP".equals(e.getKind())||!e.getOwnerId().equals(t.getOwnerId())||e.getAmount().compareTo(t.getAmount())!=0)throw new AppException(ErrorCode.PAYMENT_MISMATCH);
-  Instant old=t.getCreditedAt();
-  Instant time=request.transactionAt().equals(LocalDateTime.ofInstant(old,business.zoneId()).withNano(0))?old:request.transactionAt().atZone(business.zoneId()).toInstant();
-  if(time.equals(old))return info(t);
-  if(t.getOriginalCreditedAt()==null){t.setOriginalCreditedAt(old);t.setOriginalCreatedAt(t.getCreatedAt());}
-  if(e.getOriginalOccurredAt()==null)e.setOriginalOccurredAt(e.getOccurredAt());
-  t.setCreatedAt(time);t.setCreditedAt(time);e.setOccurredAt(time);entries.save(e);topups.save(t);
-  // Manual settlement of a top-up also has a reconciliation receipt.
-  for(var credit:credits.findByOrderCode(order)){
-   if(!credit.getOwnerId().equals(t.getOwnerId())||credit.getAmount().compareTo(t.getAmount())!=0)throw new AppException(ErrorCode.PAYMENT_MISMATCH);
-   credit.setCreatedAt(time);credits.save(credit);
-  }
-  audit.log(actor,"TOPUP_DATE_CHANGE","order="+order+" user="+t.getOwnerId()+" oldDate="+old+" newDate="+time+" reason="+request.reason().trim());
-  return info(t);
  }
 }

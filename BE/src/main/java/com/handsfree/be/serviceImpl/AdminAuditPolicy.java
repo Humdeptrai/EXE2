@@ -6,15 +6,16 @@ import java.util.regex.*;
 /** Business audit catalog. Raw diagnostic data stays in storage, never in the admin DTO. */
 public final class AdminAuditPolicy {
     private AdminAuditPolicy() {}
+    public static final Set<String> RETIRED_DATE_ACTIONS = Set.of("TOPUP_DATE_CHANGE", "CONNECTION_DATE_CHANGE", "LEDGER_DATE_CHANGE", "MATCH_SCHEDULE_CHANGE");
     public static final Set<String> IMPORTANT = Set.of(
-        "LEDGER_DATE_CHANGE", "CONNECTION_DATE_CHANGE", "TOPUP_DATE_CHANGE", "IDENTITY_ADMIN_EXEMPTION", "ADMIN_WALLET_CREDIT", "CONNECTION_REFUND", "USER_ACCESS", "JOB_VISIBILITY",
+        "IDENTITY_ADMIN_EXEMPTION", "ADMIN_WALLET_CREDIT", "CONNECTION_REFUND", "USER_ACCESS", "JOB_VISIBILITY",
         "FEE_SETTINGS", "RATING_SETTINGS", "MATCHING_REQUIREMENTS_SETTINGS", "REGISTRATION_EMAIL_SETTINGS",
-        "IDENTITY_PHOTO_UPLOAD_SETTINGS", "MATCH_SCHEDULE_CHANGE", "IDENTITY_APPROVE", "IDENTITY_REJECT",
+        "IDENTITY_PHOTO_UPLOAD_SETTINGS", "IDENTITY_APPROVE", "IDENTITY_REJECT",
         "IDENTITY_MANUAL_APPROVAL", "IDENTITY_OWNERSHIP_TRANSFER", "IDENTITY_DOCUMENT_CORRECTION",
         "IDENTITY_REGISTRY_BACKFILL", "REPORT_RESOLVE", "REPORT_RESOLVED", "REPORT_REJECTED");
     private static final Set<String> PRIVATE_ACCESS = Set.of("IDENTITY_VIEW", "IDENTITY_IMAGE_VIEW",
         "IDENTITY_CONFLICT_VIEW", "IDENTITY_CONFLICT_EVIDENCE_VIEW", "IDENTITY_CONFLICT_IMAGE_VIEW");
-    public static boolean shouldStore(String action) { return IMPORTANT.contains(action) || PRIVATE_ACCESS.contains(action); }
+    public static boolean shouldStore(String action) { return !RETIRED_DATE_ACTIONS.contains(action) && (IMPORTANT.contains(action) || PRIVATE_ACCESS.contains(action)); }
     private static final Pattern FIELD = Pattern.compile("(?:^|\\s)([A-Za-z][A-Za-z0-9]*)=([^\\s]+)");
     private static final Pattern UUID_PATTERN = Pattern.compile("[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}");
     private static final Map<String,String> LABELS = Map.ofEntries(
@@ -38,9 +39,6 @@ public final class AdminAuditPolicy {
             case "MATCHING_REQUIREMENTS_SETTINGS" -> "false".equals(fields.get("enabled")) ? "Đã tắt yêu cầu hoàn thiện hồ sơ và xác thực khi kết nối. Phí kết nối vẫn áp dụng." : "Đã bật yêu cầu hoàn thiện hồ sơ và xác thực khi kết nối.";
             case "REGISTRATION_EMAIL_SETTINGS" -> "true".equals(fields.get("otpRequired")) ? "Đã bật xác thực OTP email cho đăng ký mới." : "Đã tắt xác thực OTP email cho đăng ký mới.";
             case "IDENTITY_PHOTO_UPLOAD_SETTINGS" -> "true".equals(fields.get("enabled")) ? "Đã cho phép tải ảnh khuôn mặt; hồ sơ vẫn cần quản trị viên duyệt." : "Đã tắt tải ảnh khuôn mặt; người dùng tiếp tục dùng camera.";
-            case "LEDGER_DATE_CHANGE" -> "Đã chỉnh ngày ghi nhận giao dịch ví; dữ liệu liên quan và thống kê tính theo ngày mới.";
-            case "CONNECTION_DATE_CHANGE" -> "Đã chỉnh ngày thanh toán phí kết nối; sổ ví và doanh thu tính theo ngày mới.";
-            case "TOPUP_DATE_CHANGE" -> "Đã chỉnh ngày giao dịch nạp tiền; lịch sử và thống kê tính theo ngày mới.";
             case "IDENTITY_ADMIN_EXEMPTION" -> "ADMIN đã duyệt xác thực tài khoản; kết quả quét và giấy tờ cũ được giữ nguyên.";
             case "ADMIN_WALLET_CREDIT" -> "Đã cộng tiền vào ví người dùng.";
             case "CONNECTION_REFUND" -> "Đã hoàn các khoản phí kết nối đã thanh toán về ví.";
@@ -48,7 +46,6 @@ public final class AdminAuditPolicy {
             case "JOB_VISIBILITY" -> "true".equals(fields.get("hidden")) ? "Đã ẩn bài đăng." : "Đã cho hiển thị lại bài đăng.";
             case "FEE_SETTINGS" -> "Đã cập nhật phí kết nối, giới hạn nạp tiền hoặc hạn thanh toán.";
             case "RATING_SETTINGS" -> "Đã cập nhật thời gian mở và thời hạn đánh giá.";
-            case "MATCH_SCHEDULE_CHANGE" -> "Đã đổi lịch bài đăng và toàn bộ kết nối thuộc bài.";
             case "IDENTITY_APPROVE" -> "Đã phê duyệt hồ sơ xác thực danh tính.";
             case "IDENTITY_REJECT" -> "Đã từ chối hồ sơ xác thực danh tính.";
             case "IDENTITY_MANUAL_APPROVAL" -> "Đã duyệt thủ công hồ sơ cần kiểm tra bổ sung; giữ nguyên chủ sở hữu định danh hiện có.";

@@ -1,5 +1,8 @@
 # Admin điều chỉnh lịch bài đăng và matching
 
+> Các chức năng ADMIN sửa ngày giờ trong tài liệu này đã được gỡ. Xem [025_remove_admin_date_editing.md](025_remove_admin_date_editing.md). Schema/lịch sử đã lưu và các chức năng khác vẫn được giữ.
+
+
 ## Triển khai
 
 1. Chạy `018_admin_match_schedule.sql` trên đúng database Neon đang dùng trước khi deploy backend. Script chỉ mở rộng CHECK constraint cho loại thông báo mới; không sửa lịch hay dữ liệu thanh toán.
