@@ -52,7 +52,10 @@ export function GoogleAuthButton({ onCredential, onError, disabled }: GoogleAuth
           size="large"
           theme="outline"
           width={String(buttonWidth)}
-          containerProps={{ style: { display: "flex", justifyContent: "center", width: "100%" } }}
+          containerProps={{
+            className: "overflow-hidden rounded-full",
+            style: { display: "flex", justifyContent: "center", width: "100%" },
+          }}
           useOneTap={false}
         />}
       </div>
