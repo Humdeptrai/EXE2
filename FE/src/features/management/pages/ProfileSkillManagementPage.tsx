@@ -5,6 +5,7 @@ import { FilterBar, PageHeading, Pagination, StatusBadge, useOperatorFilters } f
 import OperatorModal from "../components/OperatorModal";
 import UserNotice from "../../../components/feedback/UserNotice";
 import { getApiErrorMessage } from "../../auth/utils/apiError";
+import { RowNumberHeader, RowNumberCell } from "../components/TableRowNumber";
 const labels = { PENDING: "Chờ duyệt", APPROVED: "Đã duyệt", REJECTED: "Đã từ chối" };
 export default function ProfileSkillManagementPage() {
   const filters = useOperatorFilters();
@@ -38,10 +39,11 @@ export default function ProfileSkillManagementPage() {
     </form></section>
     <section className="op-card op-table-card">
       <FilterBar {...filters} state={filters.state} onApply={filters.apply} options={labels} total={data?.totalElements} placeholder="Tìm tên kỹ năng / sở thích…" />
-      {loading ? <p className="p-5 text-sm text-slate-500">Đang tải danh mục…</p> : !data?.content.length ? <p className="p-5 text-sm text-slate-500">Không có đề xuất phù hợp.</p> : <ul className="divide-y divide-slate-100">{data.content.map(s => <li key={s.id} className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
-        <div className="min-w-0"><h2 className="break-words text-sm font-extrabold text-slate-800">{s.name}</h2><p className="mt-1 text-xs text-slate-500">{s.submittedName ? `Đề xuất bởi ${s.submittedName}` : "Danh mục hệ thống"} · {s.createdAt && new Date(s.createdAt).toLocaleDateString("vi-VN")}</p>{s.rejectionReason && <p className="mt-2 break-words text-xs text-red-700">Lý do từ chối: {s.rejectionReason}</p>}</div>
-        <div className="flex shrink-0 flex-wrap items-center gap-2"><StatusBadge value={s.status} label={labels[s.status]} />{s.status === "PENDING" && <><button className="op-button primary" disabled={busy} onClick={() => void act(() => profileSkillService.review(s.id, true), "Đã duyệt và thông báo cho người đề xuất.")}>Duyệt</button><button className="op-button danger" disabled={busy} onClick={() => { setReject(s); setReason(""); }}>Từ chối</button></>}</div>
-      </li>)}</ul>}
+      {loading ? <p className="p-5 text-sm text-slate-500">Đang tải danh mục…</p> : !data?.content.length ? <p className="p-5 text-sm text-slate-500">Không có đề xuất phù hợp.</p> : <div className="op-table-scroll"><table className="op-table"><thead><tr><RowNumberHeader/><th scope="col">Kỹ năng / sở thích</th><th scope="col">Trạng thái</th><th scope="col">Thao tác</th></tr></thead><tbody>{data.content.map((s, index) => <tr key={s.id}>
+        <RowNumberCell index={index} page={filters.page} size={filters.size}/>
+        <td><div className="min-w-0"><h2 className="break-words text-sm font-extrabold text-slate-800">{s.name}</h2><p className="mt-1 text-xs text-slate-500">{s.submittedName ? `Đề xuất bởi ${s.submittedName}` : "Danh mục hệ thống"} · {s.createdAt && new Date(s.createdAt).toLocaleDateString("vi-VN")}</p>{s.rejectionReason && <p className="mt-2 break-words text-xs text-red-700">Lý do từ chối: {s.rejectionReason}</p>}</div></td>
+        <td><StatusBadge value={s.status} label={labels[s.status]} /></td><td><div className="op-row-actions">{s.status === "PENDING" && <><button className="op-button primary" disabled={busy} onClick={() => void act(() => profileSkillService.review(s.id, true), "Đã duyệt và thông báo cho người đề xuất.")}>Duyệt</button><button className="op-button danger" disabled={busy} onClick={() => { setReject(s); setReason(""); }}>Từ chối</button></>}</div></td>
+      </tr>)}</tbody></table></div>}
       {data && <Pagination page={filters.page} last={data.last} total={data.totalElements} loading={loading || busy} onPage={filters.setPage} size={filters.size} onSize={filters.setSize} />}
     </section>
     {reject && <OperatorModal title={`Từ chối: ${reject.name}`} onClose={() => { if (!busy) setReject(null); }}><form onSubmit={e => { e.preventDefault(); void act(() => profileSkillService.review(reject.id, false, reason.trim()), "Đã từ chối và thông báo lý do cho người đề xuất."); }}>

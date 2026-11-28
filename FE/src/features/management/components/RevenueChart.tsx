@@ -1,3 +1,4 @@
+import { RowNumberHeader, RowNumberCell } from "./TableRowNumber";
 import { useId, useState } from "react";
 import { formatVnd } from "../../jobs/utils/jobFormat";
 import { buildRevenueSeries, revenueScale, type RevenueBucket } from "./revenueModel";
@@ -74,9 +75,9 @@ function RevenueMetricChart({ id, days, today, metric, selected, onSelect }: {
     <p className="op-revenue-help">Ngày tương lai có giao dịch vẫn được vẽ đúng ngày ghi nhận. Chọn điểm hoặc ngày bên dưới để xem chi tiết trên cả hai biểu đồ.</p>
     {bucket && <dl className="op-day-breakdown">{metric === "fees" ? <><div><dt>Phí đã thu trong ngày</dt><dd>{formatVnd(bucket.fees)}</dd></div><div><dt>Phí đã hoàn trong ngày</dt><dd>{formatVnd(bucket.refunds)}</dd></div><div><dt>Phí thuần trong ngày</dt><dd>{formatVnd(bucket.netFees)}</dd></div></> : <><div><dt>Nạp vào ví trong ngày</dt><dd>{formatVnd(bucket.topups)}</dd></div><div><dt>Tiền nạp lũy kế đến ngày này</dt><dd>{formatVnd(bucket.cumulativeTopups)}</dd></div></>}</dl>}
     <details className="op-revenue-data"><summary>Xem chi tiết {metricLabel.toLowerCase()} từng ngày và lũy kế</summary><div className="op-table-scroll"><table className="op-table">
-      <thead><tr><th>Ngày</th>{metric === "fees" && <><th>Phí đã thu</th><th>Phí đã hoàn</th></>}<th>{metricLabel} trong ngày</th><th>{metricLabel} lũy kế</th></tr></thead>
-      <tbody>{recorded.map(day => <tr key={day.date}><td>{dateLabel(day.date)}</td>{metric === "fees" && <><td>{formatVnd(day.fees)}</td><td>{formatVnd(day.refunds)}</td></>}<td>{formatVnd(daily(day))}</td><td>{formatVnd(cumulative(day))}</td></tr>)}</tbody>
-      <tfoot><tr><th>Tổng tháng</th>{metric === "fees" && <><td>{formatVnd(rows.reduce((sum, day) => sum + day.fees, 0))}</td><td>{formatVnd(rows.reduce((sum, day) => sum + day.refunds, 0))}</td></>}<td>{formatVnd(total)}</td><td>{formatVnd(total)}</td></tr></tfoot>
+      <thead><tr><RowNumberHeader/><th>Ngày</th>{metric === "fees" && <><th>Phí đã thu</th><th>Phí đã hoàn</th></>}<th>{metricLabel} trong ngày</th><th>{metricLabel} lũy kế</th></tr></thead>
+      <tbody>{recorded.map((day, index) => <tr key={day.date}><RowNumberCell index={index}/><td>{dateLabel(day.date)}</td>{metric === "fees" && <><td>{formatVnd(day.fees)}</td><td>{formatVnd(day.refunds)}</td></>}<td>{formatVnd(daily(day))}</td><td>{formatVnd(cumulative(day))}</td></tr>)}</tbody>
+      <tfoot><tr><th colSpan={2}>Tổng tháng</th>{metric === "fees" && <><td>{formatVnd(rows.reduce((sum, day) => sum + day.fees, 0))}</td><td>{formatVnd(rows.reduce((sum, day) => sum + day.refunds, 0))}</td></>}<td>{formatVnd(total)}</td><td>{formatVnd(total)}</td></tr></tfoot>
     </table></div></details>
   </section>;
 }

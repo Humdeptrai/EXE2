@@ -95,9 +95,9 @@ a.op-kpi:focus-visible{outline:3px solid #007f9555;outline-offset:3px}
 
 .op-table th.op-money-heading{text-align:right}
 /* Keep short identity/status columns readable beside the fixed action column. */
-.op-report-table{table-layout:fixed;min-width:1265px}
+.op-report-table{table-layout:fixed;min-width:1329px}
 .op-report-table th{white-space:normal}
-.op-report-table th:nth-child(1){width:185px}.op-report-table th:nth-child(2){width:185px}.op-report-table th:nth-child(3){width:240px}.op-report-table th:nth-child(4){width:145px}.op-report-table th:nth-child(5){width:150px}.op-report-table th:nth-child(6){width:165px}.op-report-table th:last-child{width:195px}
+.op-report-table th:nth-child(2){width:185px}.op-report-table th:nth-child(3){width:185px}.op-report-table th:nth-child(4){width:240px}.op-report-table th:nth-child(5){width:145px}.op-report-table th:nth-child(6){width:150px}.op-report-table th:nth-child(7){width:165px}.op-report-table th:last-child{width:195px}
 .op-report-table td.op-cell-primary{white-space:normal}
 .op-cell-secondary{display:block;margin-top:5px;font-size:12px;color:#5f7881}
 .op-report-table .op-cell{max-width:100%}
@@ -111,3 +111,6 @@ a.op-kpi:focus-visible{outline:3px solid #007f9555;outline-offset:3px}
 .op-root .op-search>.op-icon{top:50%;transform:translateY(-50%);pointer-events:none}
 .op-root .op-search input{display:block;min-width:0;margin:0}
 .op-root .op-search:not(:has(>.op-icon)) input{padding-left:13px!important}
+
+/* Ordinal columns share existing table colors and remain narrow on phones. */
+.op-root .op-table th.op-row-number,.op-root .op-table td.op-row-number{width:64px;min-width:64px;max-width:64px;padding-left:12px;padding-right:12px;text-align:center;white-space:nowrap;font-variant-numeric:tabular-nums}
