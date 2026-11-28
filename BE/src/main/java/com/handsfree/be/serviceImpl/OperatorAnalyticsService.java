@@ -73,6 +73,11 @@ public class OperatorAnalyticsService {
             refunds = refunds.add((BigDecimal) bucket.get("refunds"));
             topups = topups.add((BigDecimal) bucket.get("topups"));
         }
+        var weekFrom=Timestamp.from(java.time.LocalDate.now(ZONE).minusDays(6).atStartOfDay(ZONE).toInstant());
+        var weekTo=Timestamp.from(java.time.LocalDate.now(ZONE).plusDays(1).atStartOfDay(ZONE).toInstant());
+        var weekFees=jdbc.queryForObject("select coalesce(-sum(amount),0) from wallet_entries where kind='CONNECTION_FEE' and occurred_at >= ? and occurred_at < ?",BigDecimal.class,weekFrom,weekTo);
+        var weekRefunds=jdbc.queryForObject("select coalesce(sum(amount),0) from wallet_entries where kind='REFUND' and occurred_at >= ? and occurred_at < ?",BigDecimal.class,weekFrom,weekTo);
+        result.put("weekFees",weekFees);result.put("weekRefunds",weekRefunds);result.put("weekNetFees",weekFees.subtract(weekRefunds));
         result.put("monthFees", fees); result.put("monthRefunds", refunds);
         result.put("monthNetFees", fees.subtract(refunds)); result.put("monthTopups", topups);
         result.put("daily", days);

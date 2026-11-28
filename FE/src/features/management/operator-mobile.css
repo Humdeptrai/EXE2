@@ -201,3 +201,6 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* Keep every connection timestamp readable; the containing card scrolls horizontally. */
+.op-root .op-connection-table { min-width: 2300px; }

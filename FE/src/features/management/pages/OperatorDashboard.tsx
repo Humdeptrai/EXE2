@@ -15,6 +15,7 @@ interface Analytics {
   month: string; today?: string; generatedAt?: string; users: number; jobs: number; matches: number; reports: number;
   pendingReports: number; pendingIdentities: number; hiddenJobs: number; grossFees: number; refunds: number;
   netFees: number; topups: number; walletLiability: number; feeTransactions: number;
+  weekFees?: number; weekRefunds?: number; weekNetFees?: number;
   monthFees: number; monthRefunds: number; monthNetFees: number; monthTopups: number;
   daily: Bucket[]; reportStatuses: { status: string; total: number }[];
   jobStatuses: { status: string; total: number }[];
@@ -66,6 +67,7 @@ export default function OperatorDashboard({ revenueOnly = false }: { revenueOnly
   const cards = data ? admin ? [
     { title: "Tổng tài khoản", value: number(data.users), sub: "Tất cả vai trò và trạng thái", icon: "users" as const, to: "/admin/users" },
     { title: "Đang online", value: presence ? number(presence.onlineUsers) : "—", sub: presenceError ? "Chưa cập nhật được số online" : presence ? `Cập nhật ${new Date(presence.observedAt).toLocaleTimeString("vi-VN")} · mỗi 30 giây` : "Tài khoản đang kết nối", icon: "check" as const, to: "/admin/users" },
+    { title: "Phí kết nối thuần 7 ngày gần nhất", value: formatVnd(data.weekNetFees ?? 0), sub: "Theo ngày giao dịch Việt Nam, gồm cả tuần giao tháng", icon: "calendar" as const, to: "/admin/revenue" },
     { title: "Phí kết nối thuần trong tháng", value: formatVnd(data.monthNetFees), sub: "Phí đã thu − phí đã hoàn", icon: "star" as const, to: "/admin/revenue" },
     { title: "Tiền nạp trong tháng", value: formatVnd(data.monthTopups), sub: "Tiền vào ví, tách khỏi phí app", icon: "bookmark" as const, to: "/admin/topups" },
     { title: "Kết nối", value: number(data.matches), sub: "Tổng kết nối trên hệ thống", icon: "chat" as const, to: "/admin/matches" },

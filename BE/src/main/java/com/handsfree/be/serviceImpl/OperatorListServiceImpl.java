@@ -49,6 +49,7 @@ public class OperatorListServiceImpl implements OperatorListService {
                     "status",m.getStatus(),"consumerPaymentStatus",p==null?null:p.getConsumerPaymentStatus(),"providerPaymentStatus",p==null?null:p.getProviderPaymentStatus(),"paymentStatus",p==null?null:p.getStatus(),
                     "scheduledDate",m.getJobPost().getScheduledDate(),"startTime",m.getJobPost().getStartTime(),
                     "paymentDeadlineAt",m.getPaymentDeadlineAt(),"expectedEndAt",m.getExpectedEndAt(),
+                    "consumerPaidAt",p==null?null:p.getConsumerPaidAt(),"providerPaidAt",p==null?null:p.getProviderPaidAt(),"paidAt",p==null?null:p.getPaidAt(),"connectionSucceededAt",m.getConnectionSucceededAt(),
                     "ratingOpensAt",m.getRatingOpensAt(),"ratingClosesAt",m.getRatingClosesAt());
             }));
             case "users" -> PageResponse.from(users.findAll(filter(q,state,"role","fullName","email","phone","id"),created).map(u -> row("id",u.getId(),"fullName",u.getFullName(),"email",u.getEmail(),"role",u.getRole(),"active",u.isActive(),"balance",u.getWalletBalance())));

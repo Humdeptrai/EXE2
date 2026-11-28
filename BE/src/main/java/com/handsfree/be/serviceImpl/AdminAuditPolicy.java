@@ -7,7 +7,7 @@ import java.util.regex.*;
 public final class AdminAuditPolicy {
     private AdminAuditPolicy() {}
     public static final Set<String> IMPORTANT = Set.of(
-        "TOPUP_DATE_CHANGE", "IDENTITY_ADMIN_EXEMPTION", "ADMIN_WALLET_CREDIT", "CONNECTION_REFUND", "USER_ACCESS", "JOB_VISIBILITY",
+        "CONNECTION_DATE_CHANGE", "TOPUP_DATE_CHANGE", "IDENTITY_ADMIN_EXEMPTION", "ADMIN_WALLET_CREDIT", "CONNECTION_REFUND", "USER_ACCESS", "JOB_VISIBILITY",
         "FEE_SETTINGS", "RATING_SETTINGS", "MATCHING_REQUIREMENTS_SETTINGS", "REGISTRATION_EMAIL_SETTINGS",
         "IDENTITY_PHOTO_UPLOAD_SETTINGS", "MATCH_SCHEDULE_CHANGE", "IDENTITY_APPROVE", "IDENTITY_REJECT",
         "IDENTITY_MANUAL_APPROVAL", "IDENTITY_OWNERSHIP_TRANSFER", "IDENTITY_DOCUMENT_CORRECTION",
@@ -18,7 +18,7 @@ public final class AdminAuditPolicy {
     private static final Pattern FIELD = Pattern.compile("(?:^|\\s)([A-Za-z][A-Za-z0-9]*)=([^\\s]+)");
     private static final Pattern UUID_PATTERN = Pattern.compile("[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}");
     private static final Map<String,String> LABELS = Map.ofEntries(
-        Map.entry("oldDate","Ngày giao dịch trước khi sửa"),Map.entry("newDate","Ngày giao dịch sau khi sửa"),Map.entry("user","ID tài khoản liên quan"),Map.entry("job","ID bài đăng"),Map.entry("selectedMatch","ID kết nối được chọn"),
+        Map.entry("match","ID kết nối"),Map.entry("oldConsumer","Người thuê thanh toán trước khi sửa"),Map.entry("newConsumer","Người thuê thanh toán sau khi sửa"),Map.entry("oldProvider","Người nhận thanh toán trước khi sửa"),Map.entry("newProvider","Người nhận thanh toán sau khi sửa"),Map.entry("oldDate","Ngày giao dịch trước khi sửa"),Map.entry("newDate","Ngày giao dịch sau khi sửa"),Map.entry("user","ID tài khoản liên quan"),Map.entry("job","ID bài đăng"),Map.entry("selectedMatch","ID kết nối được chọn"),
         Map.entry("amount","Số tiền cộng vào ví"),Map.entry("order","Mã giao dịch"),Map.entry("request","Mã yêu cầu"),Map.entry("report","ID báo cáo"),
         Map.entry("role","Vai trò mới"),Map.entry("active","Trạng thái tài khoản"),Map.entry("hidden","Trạng thái bài đăng"),
         Map.entry("consumer","Phí người thuê"),Map.entry("provider","Phí người nhận việc"),Map.entry("min","Nạp tối thiểu"),Map.entry("max","Nạp tối đa"),
@@ -37,6 +37,7 @@ public final class AdminAuditPolicy {
             case "MATCHING_REQUIREMENTS_SETTINGS" -> "false".equals(fields.get("enabled")) ? "Đã tắt yêu cầu hoàn thiện hồ sơ và xác thực khi kết nối. Phí kết nối vẫn áp dụng." : "Đã bật yêu cầu hoàn thiện hồ sơ và xác thực khi kết nối.";
             case "REGISTRATION_EMAIL_SETTINGS" -> "true".equals(fields.get("otpRequired")) ? "Đã bật xác thực OTP email cho đăng ký mới." : "Đã tắt xác thực OTP email cho đăng ký mới.";
             case "IDENTITY_PHOTO_UPLOAD_SETTINGS" -> "true".equals(fields.get("enabled")) ? "Đã cho phép tải ảnh khuôn mặt; hồ sơ vẫn cần quản trị viên duyệt." : "Đã tắt tải ảnh khuôn mặt; người dùng tiếp tục dùng camera.";
+            case "CONNECTION_DATE_CHANGE" -> "Đã chỉnh ngày thanh toán phí kết nối; sổ ví và doanh thu tính theo ngày mới.";
             case "TOPUP_DATE_CHANGE" -> "Đã chỉnh ngày giao dịch nạp tiền; lịch sử và thống kê tính theo ngày mới.";
             case "IDENTITY_ADMIN_EXEMPTION" -> "ADMIN đã duyệt miễn xác thực khuôn mặt và CCCD cho tài khoản.";
             case "ADMIN_WALLET_CREDIT" -> "Đã cộng tiền vào ví người dùng.";
@@ -68,7 +69,7 @@ public final class AdminAuditPolicy {
                 try {value=String.format(Locale.forLanguageTag("vi-VN"),"%,.0f đ",new java.math.BigDecimal(value));}catch(NumberFormatException ignored){value="Không có dữ liệu";}
             } else if(key.equals("role")) value=switch(value){case "ADMIN"->"Quản trị viên";case "STAFF"->"Nhân viên";case "USER"->"Người dùng";default->"Không xác định";};
             else if(Set.of("active","enabled","hidden").contains(key)) value=key.equals("active") ? (value.equals("true")?"Hoạt động":"Đã khóa") : value.equals("true")?"Bật":"Tắt";
-            else if(Set.of("oldDate","newDate").contains(key)) {try{value=java.time.Instant.parse(value).atZone(java.time.ZoneId.of("Asia/Ho_Chi_Minh")).format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm"));}catch(java.time.DateTimeException ignored){value="Không có dữ liệu";}}
+            else if(Set.of("oldDate","newDate","oldConsumer","newConsumer","oldProvider","newProvider").contains(key)) {try{value=java.time.Instant.parse(value).atZone(java.time.ZoneId.of("Asia/Ho_Chi_Minh")).format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm"));}catch(java.time.DateTimeException ignored){value="Không có dữ liệu";}}
             else if(Set.of("oldStart","oldEnd","newStart","newEnd").contains(key)) {try{value=java.time.LocalDateTime.parse(value).format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm"));}catch(java.time.DateTimeException ignored){value="Không có dữ liệu";}}
             lines.add(label + ": " + value);
         }

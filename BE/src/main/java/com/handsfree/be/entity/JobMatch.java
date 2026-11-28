@@ -99,4 +99,6 @@ public class JobMatch extends BaseEntity {
 
     @Column(name = "chat_unlocked_at")
     private Instant chatUnlockedAt;
+    private Instant originalConnectionSucceededAt;
+    private Instant originalChatUnlockedAt;
 }

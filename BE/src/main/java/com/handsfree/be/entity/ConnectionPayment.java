@@ -96,4 +96,7 @@ public class ConnectionPayment extends BaseEntity {
 
     @Column(name = "refunded_at")
     private Instant refundedAt;
+    private Instant originalConsumerPaidAt;
+    private Instant originalProviderPaidAt;
+    private Instant originalPaidAt;
 }

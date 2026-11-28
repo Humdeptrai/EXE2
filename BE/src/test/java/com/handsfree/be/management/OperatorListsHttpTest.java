@@ -27,6 +27,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class OperatorListsHttpTest {
     @Value("${local.server.port}") int port;
     @Autowired UserRepository users;
+    @Autowired com.handsfree.be.repository.WalletEntryRepository walletEntries;
     @Autowired com.handsfree.be.repository.AdminAuditRepository audits;
     @Autowired TransactionTemplate tx;
     @Autowired JwtService jwt;
@@ -70,6 +71,22 @@ class OperatorListsHttpTest {
         assertFalse(row.path("detail").asString().contains("enabled="));
         assertEquals(1,json.readTree(get("/admin/audit?size=5&page=1&search="+email,adminToken).body()).path("result").path("content").size());
         assertEquals(0,json.readTree(get("/admin/audit?size=5&state=IDENTITY_IMAGE_VIEW&search="+email,adminToken).body()).path("result").path("totalElements").asInt());
+    }
+    @Test void transactionDateMovesFeeAcrossMonthlyAndSevenDayCharts() throws Exception {
+        var zone=java.time.ZoneId.of("Asia/Ho_Chi_Minh");var today=java.time.LocalDate.now(zone);
+        String current=java.time.YearMonth.from(today).toString(), older=java.time.YearMonth.from(today.minusMonths(2)).toString();
+        var before=json.readTree(get("/admin/analytics?month="+current,adminToken).body()).path("result");
+        var oldBefore=json.readTree(get("/admin/analytics?month="+older,adminToken).body()).path("result");
+        var entry=tx.execute(status->{var owner=account("Chart date fixture",UserRole.USER);return walletEntries.saveAndFlush(com.handsfree.be.entity.WalletEntry.builder()
+            .ownerId(owner.getId()).amount(java.math.BigDecimal.valueOf(-1000)).balanceAfter(java.math.BigDecimal.valueOf(10000)).kind("CONNECTION_FEE").description("Synthetic fee")
+            .dedupeKey("TESTDATE:"+UUID.randomUUID()).occurredAt(today.atTime(8,0).atZone(zone).toInstant()).build());});
+        var added=json.readTree(get("/admin/analytics?month="+current,adminToken).body()).path("result");
+        assertEquals(before.path("monthFees").asLong()+1000,added.path("monthFees").asLong());assertEquals(before.path("weekFees").asLong()+1000,added.path("weekFees").asLong());
+        tx.executeWithoutResult(status->{var e=walletEntries.findById(entry.getId()).orElseThrow();e.setOccurredAt(today.minusMonths(2).atTime(8,0).atZone(zone).toInstant());walletEntries.saveAndFlush(e);});
+        var after=json.readTree(get("/admin/analytics?month="+current,adminToken).body()).path("result");
+        var moved=json.readTree(get("/admin/analytics?month="+older,adminToken).body()).path("result");
+        assertEquals(before.path("monthFees").asLong(),after.path("monthFees").asLong());assertEquals(before.path("weekFees").asLong(),after.path("weekFees").asLong());
+        assertEquals(oldBefore.path("monthFees").asLong()+1000,moved.path("monthFees").asLong());
     }
     @Test void allOperatorListsHonorEveryOfferedSize()throws Exception {
         for(String path:endpoints)for(int size:new int[]{5,10,15,30,50,100}){

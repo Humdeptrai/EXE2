@@ -1,8 +1,9 @@
+import { attachHorizontalTableWheel } from "./horizontalTableWheel";
 import ThemeToggle from "../../../theme/ThemeToggle";
 import { Suspense } from "react";
 import RouteLoading from "../../../components/feedback/RouteLoading";
 import { HandsFreeLogo } from "../../../components/brand/HandsFreeLogo";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../../../context/AuthContext";
 import { AppIcon } from "../../../components/ui/AppIcon";
@@ -28,6 +29,8 @@ const items = [
 ];
 
 export default function OperatorShell() {
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (root.current) return attachHorizontalTableWheel(root.current); }, []);
   const { user, logout } = useAuth();
   const admin = user?.role === "ADMIN";
   const base = admin ? "/admin" : "/staff";
@@ -43,7 +46,7 @@ export default function OperatorShell() {
   async function signOut() {
     try { await logout(); } finally { navigate("/management/login", { replace: true }); }
   }
-  return <div className={`op-root ${open ? "op-nav-open" : ""}`}>
+  return <div ref={root} className={`op-root ${open ? "op-nav-open" : ""}`}>
     <a className="op-skip" href="#operator-content">Đến nội dung</a>
     {open && <button className="op-backdrop" aria-label="Đóng điều hướng" onClick={() => setOpen(false)} />}
     <aside className="op-sidebar">
