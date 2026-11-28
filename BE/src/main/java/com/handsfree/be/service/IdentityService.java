@@ -7,7 +7,7 @@ import java.time.Instant;
 
 public interface IdentityService {
     record Status(UUID userId, String status, String reason, Instant submittedAt, Instant verifiedAt, boolean enabled) {}
-    record QueueRow(UUID userId, String accountName, String status, String reason, Instant submittedAt, Instant verifiedAt) {}
+    record QueueRow(UUID userId, String accountName, String status, String reason, Instant submittedAt, Instant verifiedAt, boolean adminApproved, boolean hasDossier) {}
     record Dossier(Status verification, String fullName, String documentData, Double similarity, Boolean live,
                    String documentNumber, boolean pending, long version, boolean selfiePresent, boolean activeVerified) {}
     record MyIdentity(Status verification, String documentNumber, boolean documentConfirmed,

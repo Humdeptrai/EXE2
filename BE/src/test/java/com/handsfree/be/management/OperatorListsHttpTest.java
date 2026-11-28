@@ -29,6 +29,7 @@ class OperatorListsHttpTest {
     @Autowired UserRepository users;
     @Autowired com.handsfree.be.repository.WalletEntryRepository walletEntries;
     @Autowired com.handsfree.be.repository.AdminWalletCreditRepository walletCredits;
+    @Autowired com.handsfree.be.repository.IdentityRepository identityRecords;
     @Autowired com.handsfree.be.repository.AdminAuditRepository audits;
     @Autowired TransactionTemplate tx;
     @Autowired JwtService jwt;
@@ -72,6 +73,28 @@ class OperatorListsHttpTest {
         assertFalse(row.path("detail").asString().contains("enabled="));
         assertEquals(1,json.readTree(get("/admin/audit?size=5&page=1&search="+email,adminToken).body()).path("result").path("content").size());
         assertEquals(0,json.readTree(get("/admin/audit?size=5&state=IDENTITY_IMAGE_VIEW&search="+email,adminToken).body()).path("result").path("totalElements").asInt());
+    }
+    @Test void approvalExcludesUncheckedUsersAndIncludesApprovedAccountsWithoutScansInVerifiedQueue() throws Exception {
+        String tag="selection-"+UUID.randomUUID();
+        var cohort=tx.execute(status->{
+            var noScan=account(tag+" no-scan",UserRole.USER);var oldScan=account(tag+" old-scan",UserRole.USER);var excluded=account(tag+" excluded",UserRole.USER);
+            for(var u:List.of(oldScan,excluded)){
+                var raw=new com.handsfree.be.entity.IdentityVerification();raw.setUserId(u.getId());raw.setStatus(u==oldScan?"REVIEW_REQUIRED":"REJECTED");raw.setReason("Historical scan result");raw.setSubmittedAt(java.time.Instant.now());identityRecords.saveAndFlush(raw);
+            }
+            return List.of(noScan,oldScan,excluded);
+        });
+        var cutoff=java.time.Instant.now();
+        var late=tx.execute(status->account(tag+" later-registration",UserRole.USER));
+        String body=json.writeValueAsString(Map.of("all",true,"userIds",List.of(),"search",tag,"reason","Đã kiểm tra và phê duyệt","cutoff",cutoff.toString(),"excludedUserIds",List.of(cohort.get(2).getId())));
+        var request=HttpRequest.newBuilder(URI.create("http://localhost:"+port+"/api/v1/admin/identities/approve-selection")).header("Authorization","Bearer "+adminToken).header("Content-Type","application/json").POST(HttpRequest.BodyPublishers.ofString(body)).build();
+        var response=HttpClient.newHttpClient().send(request,HttpResponse.BodyHandlers.ofString());assertEquals(200,response.statusCode(),response.body());
+        var result=json.readTree(response.body()).path("result");assertEquals(2,result.path("approved").asInt());assertEquals(0,result.path("remaining").asInt());
+        assertTrue(users.findById(cohort.get(0).getId()).orElseThrow().isIdentityAdminApproved());assertTrue(users.findById(cohort.get(1).getId()).orElseThrow().isIdentityAdminApproved());assertFalse(users.findById(cohort.get(2).getId()).orElseThrow().isIdentityAdminApproved());assertFalse(users.findById(late.getId()).orElseThrow().isIdentityAdminApproved());
+        assertFalse(identityRecords.existsById(cohort.get(0).getId()));assertEquals("REVIEW_REQUIRED",identityRecords.findById(cohort.get(1).getId()).orElseThrow().getStatus());
+        var verified=get("/staff/identities?state=VERIFIED&search="+tag,adminToken);assertEquals(200,verified.statusCode(),verified.body());var queue=json.readTree(verified.body()).path("result");assertEquals(2,queue.path("totalElements").asInt());
+        for(var row:queue.path("content")){assertEquals("VERIFIED",row.path("status").asString());assertTrue(row.path("adminApproved").asBoolean());}
+        String token=jwt.issueTokens(cohort.get(0)).accessToken();var eligibility=json.readTree(get("/identity/eligibility",token).body()).path("result");assertTrue(eligibility.path("identityVerified").asBoolean());assertFalse(eligibility.path("selfieVerified").asBoolean());assertFalse(eligibility.path("documentConfirmed").asBoolean());
+        var mine=json.readTree(get("/identity/me",token).body()).path("result");assertEquals("VERIFIED",mine.path("verification").path("status").asString());assertFalse(mine.path("selfieUploaded").asBoolean());
     }
     @Test void ledgerDateEndpointSynchronizesReceiptRejectsStaleFormsAndRequiresAdmin() throws Exception {
         var original=java.time.Instant.parse("2026-11-28T01:00:00Z");

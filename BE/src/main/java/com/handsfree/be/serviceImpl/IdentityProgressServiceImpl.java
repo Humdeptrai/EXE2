@@ -144,11 +144,12 @@ public class IdentityProgressServiceImpl implements IdentityProgressService {
     @Override @Transactional(readOnly=true) public Profile profile(UUID user) {
         user(user);
         var personal = identity.mine(user);
+        var eligibility = identity.eligibility(user);
         var p=repository.findSnapshot(user).orElse(null);
-        var outcome=p!=null && p.getOutcomeReason()!=null
+        var outcome=eligibility.adminApproved() ? new Outcome("VERIFIED",personal.verification().reason()) : p!=null && p.getOutcomeReason()!=null
             ? new Outcome(p.getStatus(),p.getOutcomeReason())
             : new Outcome(personal.verification().status(),personal.verification().reason());
-        return new Profile(identity.eligibility(user), personal, readProgress(user, personal),outcome);
+        return new Profile(eligibility, personal, readProgress(user, personal),outcome);
     }
     @Override @Transactional(readOnly=true) public Progress get(UUID user) {
         measure("progress.account", () -> { user(user); return null; });

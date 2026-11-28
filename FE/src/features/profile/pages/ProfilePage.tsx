@@ -112,7 +112,7 @@ function UserProfile() {
     <IdentityOutcomeNotice outcome={identity?.adminApproved ? null : identityOutcome} previousVerified={identity?.identityVerified === true} />
     <IdentityProfileCard state={identity} error={identityError} />
     <IdentityPrivateFields state={privateIdentity} progress={verificationProgress} outcomeStatus={identityOutcome?.status} onChanged={() => setIdentityRefresh(value => value + 1)} />
-    <IdentityProgressFields state={verificationProgress} verified={identity?.identityVerified === true} />
+    {!identity?.adminApproved && <IdentityProgressFields state={verificationProgress} verified={identity?.identityVerified === true} />}
   </> : <div className="min-w-0 rounded-2xl border border-slate-200 bg-slate-50 p-4 sm:col-span-2" role="status">
     <p className="font-bold text-slate-600">{identityError || "Đang tải thông tin xác minh đã lưu…"}</p>
     {identityError ? <button type="button" className="mt-2 min-h-11 font-bold text-[#007f95]" onClick={() => { setIdentityError(""); setIdentityRefresh(value => value + 1); }}>Thử lại</button>
@@ -129,11 +129,11 @@ function UserProfile() {
     Boolean(user?.email?.trim()),
     Boolean(user?.avatarUrl?.trim()),
     identity?.identityVerified === true,
-    identity?.selfieVerified === true || verificationProgress?.selfiePassed === true,
+    identity?.adminApproved === true || identity?.selfieVerified === true || verificationProgress?.selfiePassed === true,
     identity?.identityVerified === true || verificationProgress?.scanPassed === true || verificationProgress?.facePhotoUploaded === true,
     identity?.identityVerified === true || verificationProgress?.frontPassed === true,
     identity?.identityVerified === true || verificationProgress?.backPassed === true,
-    identity?.documentConfirmed === true,
+    identity?.adminApproved === true || identity?.documentConfirmed === true,
   ];
   const progress = Math.floor(completedItems.filter(Boolean).length * 100 / completedItems.length);
 

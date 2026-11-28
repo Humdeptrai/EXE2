@@ -1,0 +1,53 @@
+const {test}=require('node:test'),assert=require('node:assert/strict'),path=require('node:path'),Module=require('node:module');
+const {JSDOM}=require(process.env.JSDOM_MODULE||'jsdom'),{build}=require(process.env.ESBUILD_MODULE||'esbuild');
+const root=path.resolve(__dirname,'..'),req=Module.createRequire(path.join(root,'package.json'));
+async function bundle(){
+ const built=await build({stdin:{contents:`export {default as Bulk} from './src/features/management/components/BulkIdentityApproval';export {default as Page} from './src/features/management/pages/IdentityReviewPage';export {AuthContext} from './src/context/AuthContext';`,resolveDir:root,loader:'tsx'},bundle:true,platform:'node',format:'cjs',jsx:'automatic',write:false,external:['react','react-dom','react-router-dom'],define:{'import.meta.env':'{}'},loader:{'.css':'empty'},plugins:[{name:'fixture',setup(b){b.onResolve({filter:/(?:^|\/)config\/axios$/},()=>({path:'api',namespace:'fixture'}));b.onLoad({filter:/.*/,namespace:'fixture'},()=>({contents:'export default globalThis.selectionApi;'}));}}]});
+ const mod=new Module(path.join(root,'selection-fixture.cjs'));mod.filename=path.join(root,'selection-fixture.cjs');mod.paths=Module._nodeModulePaths(root);mod._compile(built.outputFiles[0].text,mod.filename);return mod.exports;
+}
+function setup(){const dom=new JSDOM('<div id="root"></div>',{url:'http://localhost/admin/identities'});for(const k of ['window','document','HTMLElement','HTMLInputElement','HTMLTextAreaElement','Event','CustomEvent','localStorage'])global[k]=dom.window[k];global.IS_REACT_ACT_ENVIRONMENT=true;return dom;}
+test('select all never approves immediately; exclusions survive pages and every approval batch uses the same snapshot',async()=>{
+ const dom=setup(),React=req('react'),{act}=React,{createRoot}=req('react-dom/client');
+ const cutoff='2026-11-29T01:00:00Z',calls=[],gets=[];let completed=0,refreshed=0;
+ const accounts=Array.from({length:12},(_,i)=>({id:'u'+i,fullName:'User '+i,email:`user${i}@example.test`,cutoff}));
+ global.selectionApi={async get(url,{params}){gets.push(params);const records=completed===2?accounts.filter(a=>['u2','u11'].includes(a.id)):accounts;return {data:{result:{content:records.slice(params.page*10,params.page*10+10),totalElements:records.length}}};},async post(url,data){calls.push({url,data});completed++;return {data:{result:{approved:5,remaining:completed===1?5:0}}};}};
+ const {Bulk}=await bundle(),renderer=createRoot(document.getElementById('root'));
+ const click=text=>act(async()=>[...document.querySelectorAll('button')].find(b=>b.textContent===text).click());
+ const check=name=>document.querySelector(`input[aria-label="Chọn ${name}"]`);
+ try{
+  await act(async()=>renderer.render(React.createElement(Bulk,{onApproved(){refreshed++;}})));
+  await click('Chọn tất cả');assert.equal(calls.length,0);assert.equal(check('User 2').checked,true);
+  await act(async()=>check('User 2').click());await click('Trang sau');assert.equal(check('User 11').checked,true);
+  await act(async()=>check('User 11').click());await click('Trang trước');assert.equal(check('User 2').checked,false);assert.equal(check('User 1').checked,true);
+  assert.match(document.body.textContent,/trừ 2 tài khoản/);await click('Duyệt 10 đã chọn');assert.equal(calls.length,0);assert.match(document.querySelector('[role=dialog]').textContent,/loại trừ 2/);
+  assert.equal([...document.querySelectorAll('button')].find(b=>b.textContent==='Xác nhận duyệt').disabled,true);
+  await act(async()=>{const el=document.querySelector('textarea');Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(el,'Đã kiểm tra và phê duyệt');el.dispatchEvent(new Event('input',{bubbles:true}));});
+  await click('Xác nhận duyệt');assert.equal(calls.length,2);
+  for(const call of calls){assert.equal(call.url,'/admin/identities/approve-selection');assert.equal(call.data.all,true);assert.equal(call.data.cutoff,cutoff);assert.deepEqual(new Set(call.data.excludedUserIds),new Set(['u2','u11']));}
+  assert.ok(gets.filter(g=>g.cutoff).every(g=>g.cutoff===cutoff));assert.equal(refreshed,1);assert.match(document.querySelector('.hf-user-notice-success').textContent,/Đã xác thực 10/);
+  assert.ok(check('User 2'));assert.ok(check('User 11'));assert.equal(check('User 2').checked,false);
+ }finally{await act(async()=>renderer.unmount());dom.window.close();delete global.selectionApi;}
+});
+test('an admin-approved account without evidence is shown verified and opens approval details without fetching missing images',async()=>{
+ const dom=setup(),React=req('react'),{act}=React,{createRoot}=req('react-dom/client'),{MemoryRouter}=req('react-router-dom'),requests=[];
+ global.selectionApi={async get(url){requests.push(url);return {data:{result:{content:url==='/staff/identities'?[{userId:'approved-no-evidence',accountName:'Admin Approved User',status:'VERIFIED',reason:'ADMIN đã duyệt xác thực tài khoản.',adminApproved:true,hasDossier:false}]:[],page:0,size:10,totalElements:url==='/staff/identities'?1:0,totalPages:1,last:true,first:true}}};}};
+ const {Page,AuthContext}=await bundle(),renderer=createRoot(document.getElementById('root'));
+ try{
+  await act(async()=>renderer.render(React.createElement(MemoryRouter,null,React.createElement(AuthContext.Provider,{value:{user:{id:'admin',role:'ADMIN'}}},React.createElement(Page)))));
+  await act(async()=>new Promise(r=>setTimeout(r,40)));
+  const row=[...document.querySelectorAll('tbody tr')].find(r=>r.textContent.includes('Admin Approved User'));assert.ok(row);assert.match(row.textContent,/Đã xác thực/);assert.doesNotMatch(row.textContent,/Xem CCCD/);
+  await act(async()=>[...row.querySelectorAll('button')].find(b=>b.textContent==='Xem thông tin duyệt').click());assert.match(document.querySelector('[role=dialog]').textContent,/ADMIN phê duyệt/);
+  assert.equal(requests.some(url=>url.includes('/images/')||url.includes('/admin/identities/approved-no-evidence')),false);
+ }finally{await act(async()=>renderer.unmount());dom.window.close();delete global.selectionApi;}
+});
+test('a partial batch failure remains visible after refreshing the pending list and still refreshes approved accounts',async()=>{
+ const dom=setup(),React=req('react'),{act}=React,{createRoot}=req('react-dom/client');let posts=0,refreshed=0;
+ global.selectionApi={async get(){return {data:{result:{content:[{id:'remaining',fullName:'Remaining user',email:'remaining@example.test',cutoff:'2026-11-29T01:00:00Z'}],totalElements:2}}};},async post(){posts++;if(posts===2)throw new Error('offline');return {data:{result:{approved:1,remaining:1}}};}};
+ const {Bulk}=await bundle(),renderer=createRoot(document.getElementById('root'));
+ const click=text=>act(async()=>[...document.querySelectorAll('button')].find(b=>b.textContent===text).click());
+ try{
+  await act(async()=>renderer.render(React.createElement(Bulk,{onApproved(){refreshed++;}})));await click('Chọn tất cả');await click('Duyệt 2 đã chọn');
+  await act(async()=>{const el=document.querySelector('textarea');Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(el,'Đã kiểm tra');el.dispatchEvent(new Event('input',{bubbles:true}));});
+  await click('Xác nhận duyệt');assert.equal(posts,2);assert.equal(refreshed,1);assert.match(document.querySelector('[role=alert]').textContent,/Đã duyệt 1 tài khoản/);assert.ok(document.querySelector('[role=dialog]'));assert.equal(document.querySelector('.hf-user-notice-success'),null);
+ }finally{await act(async()=>renderer.unmount());dom.window.close();delete global.selectionApi;}
+});

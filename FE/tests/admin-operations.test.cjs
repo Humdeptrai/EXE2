@@ -14,11 +14,11 @@ test('date editing uses latest timestamp and bulk approval requires explicit con
   await act(async()=>document.querySelector('form').dispatchEvent(new Event('submit',{bubbles:true,cancelable:true})));
   assert.equal(saved,1);assert.equal(patches[0].data.expectedCreditedAt,'2026-11-28T01:00:00Z');assert.match(patches[0].data.transactionAt,/2026-10-01/);
   await act(async()=>renderer.render(React.createElement(mod.exports.Bulk)));
-  assert.match(document.body.textContent,/User one/);await act(async()=>[...document.querySelectorAll('button')].find(b=>b.textContent==='Duyệt toàn bộ 1 tài khoản').click());
+  assert.match(document.body.textContent,/User one/);await act(async()=>[...document.querySelectorAll('button')].find(b=>b.textContent==='Chọn tất cả').click());assert.equal(approvals.length,0);await act(async()=>[...document.querySelectorAll('button')].find(b=>b.textContent==='Duyệt 1 đã chọn').click());
   assert.equal(approvals.length,0);assert.match(document.querySelector('[role=dialog]').textContent,/các trang chưa mở/);
   const confirm=[...document.querySelectorAll('button')].find(b=>b.textContent==='Xác nhận duyệt');assert.equal(confirm.disabled,true);
   await change(document.querySelector('textarea'),'Cho phép tham gia');await act(async()=>confirm.click());
-  assert.equal(approvals.length,1);assert.equal(approvals[0].data.all,true);assert.equal(approvals[0].data.reason,'Cho phép tham gia');assert.match(document.body.textContent,/Đã duyệt miễn xác thực 1/);
+  assert.equal(approvals.length,1);assert.equal(approvals[0].data.all,true);assert.equal(approvals[0].data.reason,'Cho phép tham gia');assert.match(document.body.textContent,/Đã xác thực 1/);
   await act(async()=>renderer.render(React.createElement(mod.exports.ConnectionForm,{matchId:'m1',onClose(){},onSaved(){saved++;}})));
   await change(document.querySelector('input[aria-label="Người thuê thanh toán"]'),'2026-10-01T08:00');
   await change(document.querySelector('input[aria-label="Người nhận thanh toán"]'),'2026-10-01T09:00');

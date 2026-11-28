@@ -49,6 +49,6 @@ public class ContactAccess {
                 open ? u.getPhone() : null,
                 open ? u.getEmail() : null,
                 verified != null && verified.getSelfieVerifiedAt() != null ? "/matches/" + match.getId() + "/counterpart-face" : null,
-                verified != null);
+                open && (verified != null || u.isIdentityAdminApproved()));
     }
 }

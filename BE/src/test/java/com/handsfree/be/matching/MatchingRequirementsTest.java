@@ -86,7 +86,7 @@ class MatchingRequirementsTest {
         when(access.active(id)).thenReturn(account);when(identities.findStateByUserId(id)).thenReturn(Optional.empty());
         when(matchingSettings.findById(1)).thenReturn(Optional.of(new PlatformSettings()));
         var result=identity.eligibility(id);assertTrue(result.eligible());assertTrue(result.adminApproved());
-        assertFalse(result.identityVerified());assertFalse(result.selfieVerified());assertFalse(result.documentConfirmed());
+        assertTrue(result.identityVerified());assertEquals("VERIFIED",result.identityStatus());assertFalse(result.selfieVerified());assertFalse(result.documentConfirmed());
         assertDoesNotThrow(()->identity.requireVerified(id));verify(identities,never()).save(any());
     }
 

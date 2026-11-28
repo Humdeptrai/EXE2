@@ -36,6 +36,7 @@ class IdentityFrontNameTest {
     @BeforeEach void setup() {
         repository=mock(IdentityProgressRepository.class);worker=mock(FaceWorkerClient.class);
         identity=mock(IdentityService.class);
+        when(identity.eligibility(user)).thenReturn(new IdentityService.Eligibility(false,false,false,"NOT_SUBMITTED",List.of(),false,false,true,false));
         var users=mock(UserRepository.class);var access=mock(AccountAccess.class);
         var account=User.builder().id(user).role(UserRole.USER).active(true).fullName("Synthetic account").build();
         when(access.active(user)).thenReturn(account);when(users.lockById(user)).thenReturn(Optional.of(account));

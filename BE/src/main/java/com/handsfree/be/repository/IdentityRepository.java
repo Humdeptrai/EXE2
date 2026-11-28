@@ -23,9 +23,29 @@ public interface IdentityRepository extends JpaRepository<IdentityVerification, 
     @Query(value = "select i from IdentityVerification i left join IdentitySubmission s on s.userId = i.userId order by coalesce(s.submittedAt, i.submittedAt) desc",
            countQuery = "select count(i) from IdentityVerification i")
     org.springframework.data.domain.Page<State> findReviewQueue(org.springframework.data.domain.Pageable page);
-    @Query(value="select i from IdentityVerification i left join IdentitySubmission s on s.userId=i.userId left join User u on u.id=i.userId where (:state='' or coalesce(s.status,i.status)=:state) and (:q='' or lower(u.fullName) like :q escape '!' or lower(cast(i.userId as string)) like :q escape '!') order by coalesce(s.submittedAt,i.submittedAt) desc, i.userId",
-           countQuery="select count(i) from IdentityVerification i left join IdentitySubmission s on s.userId=i.userId left join User u on u.id=i.userId where (:state='' or coalesce(s.status,i.status)=:state) and (:q='' or lower(u.fullName) like :q escape '!' or lower(cast(i.userId as string)) like :q escape '!')")
-    org.springframework.data.domain.Page<State> searchQueue(@Param("state") String state,@Param("q") String q,org.springframework.data.domain.Pageable page);
+    interface QueueState {
+        UUID getUserId(); String getAccountName(); String getStatus(); String getReason();
+        java.time.Instant getSubmittedAt(); java.time.Instant getVerifiedAt();
+        boolean getAdminApproved(); boolean getHasDossier();
+    }
+    @Query(value="""
+        select u.id as userId, u.fullName as accountName,
+            case when u.identityAdminApproved=true then 'VERIFIED' else coalesce(s.status,i.status) end as status,
+            case when u.identityAdminApproved=true then 'ADMIN đã duyệt xác thực tài khoản.' else coalesce(s.reason,i.reason) end as reason,
+            coalesce(s.submittedAt,i.submittedAt) as submittedAt, i.verifiedAt as verifiedAt,
+            u.identityAdminApproved as adminApproved, (i.userId is not null) as hasDossier
+        from User u left join IdentityVerification i on i.userId=u.id left join IdentitySubmission s on s.userId=u.id
+        where (i.userId is not null or u.identityAdminApproved=true)
+          and (:state='' or (case when u.identityAdminApproved=true then 'VERIFIED' else coalesce(s.status,i.status) end)=:state)
+          and (:q='' or lower(u.fullName) like :q escape '!' or lower(u.email) like :q escape '!' or lower(cast(u.id as string)) like :q escape '!')
+        order by coalesce(s.submittedAt,i.submittedAt,u.createdAt) desc, u.id
+        """, countQuery="""
+        select count(u) from User u left join IdentityVerification i on i.userId=u.id left join IdentitySubmission s on s.userId=u.id
+        where (i.userId is not null or u.identityAdminApproved=true)
+          and (:state='' or (case when u.identityAdminApproved=true then 'VERIFIED' else coalesce(s.status,i.status) end)=:state)
+          and (:q='' or lower(u.fullName) like :q escape '!' or lower(u.email) like :q escape '!' or lower(cast(u.id as string)) like :q escape '!')
+        """)
+    org.springframework.data.domain.Page<QueueState> searchQueue(@Param("state") String state,@Param("q") String q,org.springframework.data.domain.Pageable page);
     @Query("""
         select i.version as version, i.status as status, i.reason as reason, i.submittedAt as submittedAt, i.verifiedAt as verifiedAt,
             i.selfieVerifiedAt as selfieVerifiedAt, i.documentNumberConfirmedAt as documentNumberConfirmedAt,

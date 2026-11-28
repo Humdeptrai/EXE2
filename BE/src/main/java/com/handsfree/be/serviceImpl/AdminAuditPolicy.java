@@ -41,7 +41,7 @@ public final class AdminAuditPolicy {
             case "LEDGER_DATE_CHANGE" -> "Đã chỉnh ngày ghi nhận giao dịch ví; dữ liệu liên quan và thống kê tính theo ngày mới.";
             case "CONNECTION_DATE_CHANGE" -> "Đã chỉnh ngày thanh toán phí kết nối; sổ ví và doanh thu tính theo ngày mới.";
             case "TOPUP_DATE_CHANGE" -> "Đã chỉnh ngày giao dịch nạp tiền; lịch sử và thống kê tính theo ngày mới.";
-            case "IDENTITY_ADMIN_EXEMPTION" -> "ADMIN đã duyệt miễn xác thực khuôn mặt và CCCD cho tài khoản.";
+            case "IDENTITY_ADMIN_EXEMPTION" -> "ADMIN đã duyệt xác thực tài khoản; kết quả quét và giấy tờ cũ được giữ nguyên.";
             case "ADMIN_WALLET_CREDIT" -> "Đã cộng tiền vào ví người dùng.";
             case "CONNECTION_REFUND" -> "Đã hoàn các khoản phí kết nối đã thanh toán về ví.";
             case "USER_ACCESS" -> "Đã thay đổi quyền hoặc trạng thái tài khoản.";

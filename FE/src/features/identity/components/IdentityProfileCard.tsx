@@ -2,7 +2,7 @@ import { Link } from "react-router-dom";
 import type { Eligibility } from "../../../services/identityService";
 
 export default function IdentityProfileCard({ state, error }: { state: Eligibility | null; error: string }) {
-  if (state?.adminApproved) return <div className="min-w-0 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 sm:col-span-2"><p className="font-bold text-emerald-800">✓ ADMIN đã duyệt miễn xác thực</p><p className="mt-2 text-sm text-emerald-800">Tài khoản được miễn quét khuôn mặt và CCCD. Đây là phê duyệt quản trị, không xác nhận đã kiểm tra sinh trắc học. Phí kết nối và yêu cầu thông tin hồ sơ vẫn áp dụng.</p></div>;
+  if (state?.adminApproved) return <div className="min-w-0 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 sm:col-span-2"><p className="font-bold text-emerald-800">✓ Đã xác thực · ADMIN phê duyệt</p><p className="mt-2 text-sm text-emerald-800">Tài khoản được tính là đã xác thực theo phê duyệt của ADMIN. Kết quả quét khuôn mặt và CCCD cũ được giữ nguyên. Phí kết nối và yêu cầu thông tin hồ sơ vẫn áp dụng.</p></div>;
   const verified = state?.identityVerified === true && state.selfieVerified && state.documentConfirmed;
   const pending = state?.identityStatus === "REVIEW_REQUIRED" || state?.identityStatus === "PROCESSING";
   const rejected = state?.identityStatus === "REJECTED";

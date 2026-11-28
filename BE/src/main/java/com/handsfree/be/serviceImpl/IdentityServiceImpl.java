@@ -58,8 +58,8 @@ public class IdentityServiceImpl implements com.handsfree.be.service.IdentitySer
         if (!document && !adminApproved) missing.add("Số CCCD đã xác nhận");
         boolean required = matchingSettings.findById(1)
                 .map(com.handsfree.be.entity.PlatformSettings::isMatchingRequirementsEnabled).orElse(true);
-        return new Eligibility(!required || (profileComplete && (adminApproved || verified && selfie && document)), profileComplete, verified,
-                adminApproved ? "ADMIN_APPROVED" : state, List.copyOf(missing), selfie, document, required, adminApproved);
+        return new Eligibility(!required || (profileComplete && (adminApproved || verified && selfie && document)), profileComplete, verified || adminApproved,
+                adminApproved ? "VERIFIED" : state, List.copyOf(missing), selfie, document, required, adminApproved);
     }
 
     @Override
@@ -177,19 +177,19 @@ public class IdentityServiceImpl implements com.handsfree.be.service.IdentitySer
     @Override
     @org.springframework.transaction.annotation.Transactional(readOnly = true)
     public MyIdentity mine(UUID user) {
-        measure("identity.account", () -> access.active(user));
+        var account = measure("identity.account", () -> access.active(user));
         var active = measure("identity.active.read", () -> identities.findReadModel(user).orElse(null));
         var draft = measure("identity.submission.read", () -> submissions.findReadModel(user).orElse(null));
         boolean useActive = active != null && "VERIFIED".equals(active.getStatus())
                 && active.getHasSelfie() && active.getDocumentNumberConfirmedAt() != null;
         boolean replacement = draft != null && active != null && "VERIFIED".equals(active.getStatus());
         var selected = !useActive && draft != null ? draft : active;
-        if (selected == null) return new MyIdentity(new Status(user, "NOT_SUBMITTED", null, null, null, properties.isEnabled()),
+        if (selected == null) return new MyIdentity(effectiveStatus(account.isIdentityAdminApproved(), new Status(user, "NOT_SUBMITTED", null, null, null, properties.isEnabled())),
                 null, false, false, false, null, false, null, null, null, null, "none");
         boolean pending = selected == draft;
         var status = new Status(user, selected.getStatus(), selected.getReason(), selected.getSubmittedAt(),
                 pending ? null : selected.getVerifiedAt(), properties.isEnabled());
-        return new MyIdentity(status, crypto.text(selected.getDocumentNumber()),
+        return new MyIdentity(effectiveStatus(account.isIdentityAdminApproved(),status), crypto.text(selected.getDocumentNumber()),
                 !pending && useActive && selected.getDocumentNumberConfirmedAt() != null,
                 selected.getHasSelfie(), !pending && useActive && selected.getSelfieVerifiedAt() != null,
                 selected.getHasSelfie() ? "/identity/me/selfie" : null, replacement,
@@ -255,9 +255,12 @@ public class IdentityServiceImpl implements com.handsfree.be.service.IdentitySer
     }
 
     public Status status(UUID user) {
-        access.active(user);
-        return identities.findStateByUserId(user).map(this::summary)
-                .orElse(new Status(user, "NOT_SUBMITTED", null, null, null, properties.isEnabled()));
+        var account = access.active(user);
+        return effectiveStatus(account.isIdentityAdminApproved(),identities.findStateByUserId(user).map(this::summary)
+                .orElse(new Status(user, "NOT_SUBMITTED", null, null, null, properties.isEnabled())));
+    }
+    private Status effectiveStatus(boolean adminApproved,Status raw) {
+        return adminApproved ? new Status(raw.userId(),"VERIFIED","ADMIN đã duyệt xác thực tài khoản.",raw.submittedAt(),raw.verifiedAt(),raw.enabled()) : raw;
     }
     public Status summary(IdentityVerification i) {
         return new Status(i.getUserId(), i.getStatus(), i.getReason(), i.getSubmittedAt(), i.getVerifiedAt(), properties.isEnabled());
@@ -357,14 +360,7 @@ public class IdentityServiceImpl implements com.handsfree.be.service.IdentitySer
         String q=search.trim().toLowerCase(Locale.ROOT);
         if(!q.isEmpty()) q="%"+q.replace("!","!!").replace("%","!%").replace("_","!_")+"%";
         var queue = identities.searchQueue(state,q,org.springframework.data.domain.PageRequest.of(Math.max(page, 0), size));
-        var names = users.findNamesByIdIn(queue.getContent().stream().map(IdentityRepository.State::getUserId).toList())
-            .stream().collect(java.util.stream.Collectors.toMap(UserRepository.Name::getId, n -> n.getFullName() == null ? "" : n.getFullName()));
-        return com.handsfree.be.dto.response.PageResponse.from(queue.map(i -> {
-            var summaryState = submissions.findStateByUserId(i.getUserId())
-                .map(d -> new Status(i.getUserId(), d.getStatus(), d.getReason(), d.getSubmittedAt(), null, properties.isEnabled()))
-                .orElseGet(() -> summary(i));
-            return new QueueRow(summaryState.userId(), names.getOrDefault(i.getUserId(), ""), summaryState.status(), summaryState.reason(), summaryState.submittedAt(), summaryState.verifiedAt());
-        }));
+        return com.handsfree.be.dto.response.PageResponse.from(queue.map(i -> new QueueRow(i.getUserId(),i.getAccountName(),i.getStatus(),i.getReason(),i.getSubmittedAt(),i.getVerifiedAt(),i.getAdminApproved(),i.getHasDossier())));
     }
     @Override @org.springframework.transaction.annotation.Transactional(readOnly = true)
     public byte[] counterpartFace(UUID actor, UUID match) {
