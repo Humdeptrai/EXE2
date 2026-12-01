@@ -3,6 +3,7 @@ import { NotificationContext } from "../../../context/NotificationContext";
 import type { IdentityOutcome } from "../../../services/identityService";
 import ChangePasswordForm from "../components/ChangePasswordForm";
 import ProfileSkills from "../components/ProfileSkills";
+import AvatarPicker from "../components/AvatarPicker";
 import LocationField from "../../location/LocationField";
 import SavedAddresses from "../../location/SavedAddresses";
 import { locationService, type Activity } from "../../location/locationService";
@@ -205,24 +206,13 @@ function UserProfile() {
   }
 
 
-  async function handleAvatarChange(file: File | undefined) {
-    if (!file) return;
-    if (!(["image/jpeg", "image/png", "image/webp"] as const).includes(file.type as "image/jpeg" | "image/png" | "image/webp")) {
-      setMessage({ type: "error", text: "Ảnh đại diện chỉ hỗ trợ JPEG, PNG hoặc WEBP." });
-      return;
-    }
-    if (file.size > 5 * 1024 * 1024) {
-      setMessage({ type: "error", text: "Ảnh đại diện không được vượt quá 5 MB." });
-      return;
-    }
+  async function handleAvatarChange(file: File) {
     setAvatarSaving(true);
     setMessage(null);
     try {
       const updated = await uploadAvatar(file);
       setField("avatarUrl", updated.avatarUrl || "");
       setMessage({ type: "success", text: "Đã cập nhật ảnh đại diện." });
-    } catch (error) {
-      setMessage({ type: "error", text: getApiErrorMessage(error, "Không thể tải ảnh đại diện lúc này.") });
     } finally {
       setAvatarSaving(false);
     }
@@ -371,21 +361,8 @@ function UserProfile() {
               {addressBook}
               <div><p className="text-sm font-extrabold">Nơi ở / khu vực hoạt động *</p><LocationField title="Chọn khu vực hoạt động" disabled={!activityLoaded} value={activity?.place} fallback={form.location} onChange={p => { setActivity({ place: { ...p, address: p.area }, radiusKm: p.latitude == null ? null : activity?.radiusKm || null }); setField("location", p.area); }} /><p className="mt-2 text-xs leading-5 text-slate-500">Người khác chỉ thấy tên khu vực. Tâm vị trí dùng để gợi ý tìm việc; địa chỉ nhà riêng nằm trong danh sách riêng tư.</p>
               <label className="mt-3 block text-xs font-bold">Phạm vi tìm việc mặc định<select className="mt-2 min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-base" value={activity?.radiusKm || ""} disabled={activity?.place.latitude == null} onChange={e => setActivity(a => a ? { ...a, radiusKm: e.target.value ? Number(e.target.value) : null } : a)}><option value="">Không giới hạn</option>{[1,3,5,10,20].map(km => <option key={km} value={km}>{km} km</option>)}</select></label>{fieldSave("location")}</div>
-              <div className="rounded-2xl border border-slate-200 p-4">
-                <p className="text-sm font-extrabold">Ảnh đại diện</p>
-                <p className="mt-1 text-xs leading-5 text-slate-500">JPEG, PNG hoặc WEBP · tối đa 5 MB. Khi Cloudinary được bật, ảnh sẽ được lưu trên CDN.</p>
-                <div className="mt-3 flex flex-wrap gap-2">
-                  <label className={`inline-flex min-h-11 cursor-pointer items-center justify-center rounded-xl bg-[#007f95] px-4 py-2 text-sm font-extrabold text-white ${avatarSaving ? "pointer-events-none opacity-60" : ""}`}>
-                    {avatarSaving ? "Đang xử lý..." : "Chọn ảnh"}
-                    <input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" disabled={avatarSaving} onChange={(event) => void handleAvatarChange(event.target.files?.[0])} />
-                  </label>
-                  {user?.avatarUrl && (
-                    <button type="button" disabled={avatarSaving} onClick={() => void handleDeleteAvatar()} className="min-h-11 rounded-xl border border-red-200 px-4 py-2 text-sm font-extrabold text-red-600 disabled:opacity-50">
-                      Xóa ảnh
-                    </button>
-                  )}
-                </div>
-              </div>
+              <AvatarPicker avatarUrl={user?.avatarUrl} initials={initials || "HF"} disabled={Boolean(saving) || avatarSaving}
+                onSave={handleAvatarChange} onDelete={handleDeleteAvatar} />
               <div><label className="block text-sm font-extrabold">Giới thiệu bản thân (không bắt buộc)
                 <textarea value={form.bio} onChange={(e) => setField("bio", e.target.value)} maxLength={500} rows={5} placeholder="Chia sẻ ngắn về kinh nghiệm, cách làm việc và thời gian bạn thường rảnh..." className="mt-2 min-h-32 w-full resize-y rounded-xl border border-slate-300 bg-white px-4 py-3 text-base font-medium leading-6 outline-none focus:border-[#007f95] focus:ring-2 focus:ring-[#cbe9ed]" />
                 <span className="mt-1 block text-right text-xs font-bold text-slate-400">{form.bio.length}/500</span>
