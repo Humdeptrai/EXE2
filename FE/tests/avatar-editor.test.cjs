@@ -76,7 +76,7 @@ test('avatar selection/camera require confirmation; failed saves preserve draft 
   const uploads = [], profileWrites = []; let failUpload = false;
   global.avatarApi = { async get(url) { return { data: { result: url === '/identity/progress/profile'
     ? { eligibility: { identityStatus: 'NOT_SUBMITTED', identityVerified: false }, personal: null, progress: null } : url === '/locations/activity' ? null : [] } }; } };
-  const { ProfilePage, AuthContext, FeedbackContext } = await compile(`export { default as ProfilePage } from './src/features/profile/pages/ProfilePage';export { AuthContext } from './src/context/AuthContext';export { FeedbackContext } from './src/components/feedback/FeedbackContext';`, true);
+  const { ProfilePage, MatchCard, AuthContext, FeedbackContext } = await compile(`export { default as ProfilePage } from './src/features/profile/pages/ProfilePage';export { default as MatchCard } from './src/features/matching/components/MatchCard';export { AuthContext } from './src/context/AuthContext';export { FeedbackContext } from './src/components/feedback/FeedbackContext';`, true);
   const React = req('react'), { act } = React, { createRoot } = req('react-dom/client'), { MemoryRouter } = req('react-router-dom');
   function Fixture() {
     const [current, setUser] = React.useState(user);
@@ -138,6 +138,12 @@ test('avatar selection/camera require confirmation; failed saves preserve draft 
     assert.equal(dialog(), null); assert.equal(uploads.length, 2);
     assert.equal(uploads[1].type, 'image/jpeg'); assert.equal(uploads[1].name, 'avatar.jpg');
     assert.deepEqual(savedImages().map(img => img.getAttribute('src')), [user.avatarUrl, user.avatarUrl]);
+    await act(async () => savedImages()[0].closest('button').click());
+    assert.equal(dialog().querySelector('.hf-identity-viewer-stage img').getAttribute('src'), user.avatarUrl);
+    await act(async () => dialog().querySelector('[aria-label="Phóng to"]').click());
+    assert.equal(dialog().querySelector('select').value, '1.25');
+    await act(async () => dialog().querySelector('[aria-label="Đóng ảnh"]').click());
+    assert.equal(dialog(), null); assert.equal(document.body.style.overflow, '');
     assert.equal(bio.value, 'Bản nháp cần được giữ lại'); assert.equal(user.bio, ''); assert.equal(profileWrites.length, 0);
     const [, sx, sy, sw, sh, dx, dy, dw, dh] = draws.find(d => d.length === 9);
     assert.ok(sx < 400); assert.equal(sy, 200); assert.equal(sw, 400); assert.equal(sh, 400);
@@ -165,6 +171,15 @@ test('avatar selection/camera require confirmation; failed saves preserve draft 
     assert.ok(dialog().querySelector('[role=alert]')); assert.equal(button('Lưu ảnh đại diện', dialog()).disabled, true);
     await click('Hủy', dialog());
     assert.equal(document.body.style.overflow, ''); assert.equal(urls.size, 0, 'release every local preview URL');
+    const match = { id: 'match-fixture', status: 'ACTIVE', counterpart: { fullName: 'Đối tác', avatarUrl: null }, scheduledDate: '2026-12-02', startTime: '12:00', budgetType: 'FIXED', budgetAmount: 100000, location: 'Khu vực mẫu', jobTitle: 'Việc mẫu' };
+    const renderMatch = async data => act(async () => renderer.render(React.createElement(MemoryRouter, null, React.createElement(MatchCard, { match: data, perspective: 'CONSUMER' }))));
+    await renderMatch(match);
+    assert.equal(document.querySelector('[title="Xem ảnh đại diện"]'), null, 'no viewer for a counterpart whose avatar is hidden');
+    await renderMatch({ ...match, connectionSucceeded: true, counterpart: { ...match.counterpart, avatarUrl: '/avatars/counterpart.jpg' } });
+    await act(async () => document.querySelector('[title="Xem ảnh đại diện"]').click());
+    assert.equal(dialog().querySelector('.hf-identity-viewer-stage img').getAttribute('src'), '/avatars/counterpart.jpg');
+    await act(async () => dialog().dispatchEvent(new Event('cancel', { cancelable: true })));
+    assert.equal(dialog(), null); assert.equal(document.body.style.overflow, '');
   } finally {
     await act(async () => renderer.unmount()); dom.window.close(); delete global.avatarApi;
   }

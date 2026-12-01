@@ -1,4 +1,5 @@
 import PaymentCountdown from "../../payment/components/PaymentCountdown";
+import AvatarImage from "../../../components/ui/AvatarImage";
 import CounterpartIdentity from "../../identity/components/CounterpartIdentity";
 import { Link } from "react-router-dom";
 import { AppIcon } from "../../../components/ui/AppIcon";
@@ -21,7 +22,7 @@ export default function MatchCard({ match, perspective }: MatchCardProps) {
     <article className="hf-match-card rounded-3xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
       <div className="flex items-start gap-3">
         {match.counterpart.avatarUrl ? (
-          <img src={match.counterpart.avatarUrl} alt={match.counterpart.fullName} className="h-12 w-12 shrink-0 rounded-full object-cover" />
+          <AvatarImage src={match.counterpart.avatarUrl} name={match.counterpart.fullName} className="h-12 w-12 rounded-full" />
         ) : (
           <div className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-[#dff2f5] text-lg font-black text-[#007f95]">{match.counterpart.fullName.charAt(0).toUpperCase()}</div>
         )}

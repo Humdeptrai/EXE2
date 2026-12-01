@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import AvatarEditor, { type AvatarSource } from "./AvatarEditor";
+import AvatarImage from "../../../components/ui/AvatarImage";
 
 type Props = {
   avatarUrl?: string | null;
@@ -23,7 +24,7 @@ export default function AvatarPicker({ avatarUrl, initials, disabled, onSave, on
     <p className="text-sm font-extrabold">Ảnh đại diện</p>
     <p className="mt-1 text-xs leading-5 text-slate-500">Chọn ảnh JPEG, PNG, WEBP tối đa 5 MB hoặc chụp ảnh mới, rồi căn chỉnh trong khung tròn trước khi lưu.</p>
     <div className="mt-4 flex flex-wrap items-center gap-4">
-      {avatarUrl ? <img src={avatarUrl} alt="Ảnh đại diện đã lưu trong hồ sơ" className="h-24 w-24 shrink-0 rounded-full border border-slate-200 object-cover" />
+      {avatarUrl ? <AvatarImage src={avatarUrl} name="bạn" className="h-24 w-24 rounded-full border border-slate-200" />
         : <div role="img" aria-label="Chưa có ảnh đại diện trong hồ sơ" className="grid h-24 w-24 shrink-0 place-items-center rounded-full bg-[#dff3f6] text-2xl font-extrabold text-[#007f95]">{initials || "HF"}</div>}
       <div className="min-w-0 flex-1"><p className="text-xs font-bold text-slate-500">{avatarUrl ? "Ảnh đã lưu" : "Chưa có ảnh đại diện"}</p>
         <div className="mt-2 flex flex-wrap gap-2">

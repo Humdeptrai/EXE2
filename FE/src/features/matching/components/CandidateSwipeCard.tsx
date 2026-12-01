@@ -1,4 +1,5 @@
 import RecommendationBadge from "../../../components/ui/RecommendationBadge";
+import AvatarImage from "../../../components/ui/AvatarImage";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import { Link } from "react-router-dom";
 import { AppIcon } from "../../../components/ui/AppIcon";
@@ -65,7 +66,7 @@ export default function CandidateSwipeCard({
           <div className="relative mx-auto h-28 w-28 sm:h-32 sm:w-32">
             <div className="grid h-full w-full place-items-center overflow-hidden rounded-full border-4 border-white bg-gradient-to-br from-[#b9d9de] to-[#7caeb7] text-4xl font-black text-white shadow-xl">
               {candidate.identityRevealed && candidate.avatarUrl ? (
-                <img src={candidate.avatarUrl} alt={candidate.displayName} className="h-full w-full object-cover" />
+                <AvatarImage src={candidate.avatarUrl} name={candidate.displayName} className="h-full w-full rounded-full" />
               ) : (
                 <span className="blur-[2px]">HF</span>
               )}

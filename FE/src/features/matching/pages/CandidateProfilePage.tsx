@@ -1,4 +1,5 @@
 import RecommendationBadge from "../../../components/ui/RecommendationBadge";
+import AvatarImage from "../../../components/ui/AvatarImage";
 import RelatedMatchActions from "../../rating/components/RelatedMatchActions";
 import UserNotice from "../../../components/feedback/UserNotice";
 import { useFeedback } from "../../../components/feedback/FeedbackContext";
@@ -69,7 +70,7 @@ export default function CandidateProfilePage() {
       <section className="overflow-hidden rounded-[2rem] border border-slate-200 bg-white shadow-sm">
         <div className="bg-gradient-to-b from-[#dff2f5] to-white px-5 pb-6 pt-8 text-center sm:px-8">
           <div className="mx-auto grid h-28 w-28 place-items-center overflow-hidden rounded-full border-4 border-white bg-gradient-to-br from-[#b9d9de] to-[#7caeb7] text-3xl font-black text-white shadow-xl">
-            {candidate.identityRevealed && candidate.avatarUrl ? <img src={candidate.avatarUrl} alt={candidate.displayName} className="h-full w-full object-cover" /> : <span className="blur-[2px]">HF</span>}
+            {candidate.identityRevealed && candidate.avatarUrl ? <AvatarImage src={candidate.avatarUrl} name={candidate.displayName} className="h-full w-full rounded-full" /> : <span className="blur-[2px]">HF</span>}
           </div>
           <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
             <h1 className="text-2xl font-black">{candidate.displayName}</h1>

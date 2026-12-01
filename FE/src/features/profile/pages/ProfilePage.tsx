@@ -4,6 +4,7 @@ import type { IdentityOutcome } from "../../../services/identityService";
 import ChangePasswordForm from "../components/ChangePasswordForm";
 import ProfileSkills from "../components/ProfileSkills";
 import AvatarPicker from "../components/AvatarPicker";
+import AvatarImage from "../../../components/ui/AvatarImage";
 import LocationField from "../../location/LocationField";
 import SavedAddresses from "../../location/SavedAddresses";
 import { locationService, type Activity } from "../../location/locationService";
@@ -289,7 +290,7 @@ function UserProfile() {
           <div className="flex min-w-0 flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
             <div className="flex min-w-0 items-start gap-3 sm:gap-4">
               {user?.avatarUrl ? (
-                <img src={user.avatarUrl} alt="Ảnh đại diện" className="-mt-11 h-20 w-20 shrink-0 rounded-full border-4 border-white bg-white object-cover shadow-md sm:-mt-14 sm:h-28 sm:w-28" />
+                <AvatarImage src={user.avatarUrl} name={user.fullName || "bạn"} className="-mt-11 h-20 w-20 rounded-full border-4 border-white bg-white shadow-md sm:-mt-14 sm:h-28 sm:w-28" />
               ) : (
                 <div className="-mt-11 grid h-20 w-20 shrink-0 place-items-center rounded-full border-4 border-white bg-[#dff3f6] text-xl font-extrabold text-[#007f95] shadow-md sm:-mt-14 sm:h-28 sm:w-28 sm:text-2xl">
                   {initials || "HF"}
