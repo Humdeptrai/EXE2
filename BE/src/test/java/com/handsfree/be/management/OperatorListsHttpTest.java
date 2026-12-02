@@ -30,6 +30,7 @@ class OperatorListsHttpTest {
     @Autowired com.handsfree.be.repository.WalletEntryRepository walletEntries;
     @Autowired com.handsfree.be.repository.AdminWalletCreditRepository walletCredits;
     @Autowired com.handsfree.be.repository.IdentityRepository identityRecords;
+    @Autowired com.handsfree.be.repository.IdentitySubmissionRepository identitySubmissions;
     @Autowired com.handsfree.be.config.RetiredDateAuditCleanup retiredDateCleanup;
     @Autowired com.handsfree.be.repository.AdminAuditRepository audits;
     @Autowired TransactionTemplate tx;
@@ -96,6 +97,41 @@ class OperatorListsHttpTest {
         for(int i=0;i<4;i++)assertFalse(audits.existsById(ids.get(i)));
         assertTrue(audits.existsById(ids.get(4)));assertEquals(usersBefore,users.count());assertEquals(entriesBefore,walletEntries.count());
         retiredDateCleanup.run(null);assertTrue(audits.existsById(ids.get(4)));
+    }
+    @Test void identityListAlwaysHasADateAndRetainsRealSubmissionDates() throws Exception {
+        String tag="identity-dates-"+UUID.randomUUID();
+        var realDate=java.time.Instant.parse("2026-11-01T01:00:00Z");
+        var newerDate=java.time.Instant.parse("2026-12-01T02:00:00Z");
+        var cohort=tx.execute(status->{
+            var list=new ArrayList<User>();
+            for(int i=0;i<5;i++){
+                var u=account(tag+" "+i,UserRole.USER);
+                if(i==0){u.setIdentityAdminApproved(true);users.saveAndFlush(u);}
+                if(i>=2){
+                    var raw=new com.handsfree.be.entity.IdentityVerification();raw.setUserId(u.getId());raw.setStatus("REJECTED");
+                    if(i!=4)raw.setSubmittedAt(realDate);
+                    identityRecords.saveAndFlush(raw);
+                }
+                if(i==3){
+                    var draft=new com.handsfree.be.entity.IdentitySubmission();draft.setUserId(u.getId());draft.setStatus("REVIEW_REQUIRED");
+                    draft.setSubmittedAt(newerDate);identitySubmissions.saveAndFlush(draft);
+                }
+                list.add(u);
+            }
+            return list;
+        });
+        var response=get("/staff/identity-accounts?size=5&search="+tag,adminToken);
+        assertEquals(200,response.statusCode(),response.body());var result=json.readTree(response.body()).path("result");
+        assertEquals(5,result.path("totalElements").asInt());assertEquals(5,result.path("content").size());
+        var dates=new HashMap<UUID,java.time.Instant>();
+        for(var row:result.path("content")){
+            assertFalse(row.path("submittedAt").isNull());
+            dates.put(UUID.fromString(row.path("userId").asString()),java.time.Instant.parse(row.path("submittedAt").asString()));
+        }
+        for(int i:List.of(0,1,4))assertEquals(users.findById(cohort.get(i).getId()).orElseThrow().getCreatedAt(),dates.get(cohort.get(i).getId()));
+        assertEquals(realDate,dates.get(cohort.get(2).getId()));assertEquals(newerDate,dates.get(cohort.get(3).getId()));
+        assertFalse(identityRecords.existsById(cohort.get(0).getId()));assertFalse(identityRecords.existsById(cohort.get(1).getId()));
+        assertNull(identityRecords.findById(cohort.get(4).getId()).orElseThrow().getSubmittedAt());
     }
     @Test void identityAccountsIncludeAll99AccountsAndApprovingAnOldRejectedScanChangesItsEffectiveStatus() throws Exception {
         String tag="full-identity-list-"+UUID.randomUUID();

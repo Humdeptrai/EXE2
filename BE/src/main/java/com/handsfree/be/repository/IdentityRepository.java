@@ -32,7 +32,7 @@ public interface IdentityRepository extends JpaRepository<IdentityVerification, 
         select u.id as userId, u.fullName as accountName,
             case when u.identityAdminApproved=true then 'VERIFIED' else coalesce(s.status,i.status,'NOT_SUBMITTED') end as status,
             case when u.identityAdminApproved=true then 'ADMIN đã duyệt xác thực tài khoản.' when i.userId is null and s.userId is null then 'Chưa gửi hồ sơ xác thực và chưa được ADMIN duyệt.' else coalesce(s.reason,i.reason) end as reason,
-            coalesce(s.submittedAt,i.submittedAt) as submittedAt, i.verifiedAt as verifiedAt,
+            coalesce(s.submittedAt,i.submittedAt,u.createdAt) as submittedAt, i.verifiedAt as verifiedAt,
             u.identityAdminApproved as adminApproved, (i.userId is not null) as hasDossier
         from User u left join IdentityVerification i on i.userId=u.id left join IdentitySubmission s on s.userId=u.id
         where (:state='' or (case when u.identityAdminApproved=true then 'VERIFIED' else coalesce(s.status,i.status,'NOT_SUBMITTED') end)=:state)
