@@ -32,6 +32,8 @@ class ManualIdentityReviewHttpTest {
     @Value("${local.server.port}") int port;
     @Autowired UserRepository users;
     @Autowired IdentityRepository identities;
+    @Autowired IdentityProgressRepository progressRecords;
+    @Autowired IdentityClaimRepository identityClaims;
     @Autowired IdentitySubmissionRepository submissions;
     @Autowired IdentityAppealRepository appeals;
     @Autowired IdentityRegistryLockRepository mutex;
@@ -119,6 +121,49 @@ class ManualIdentityReviewHttpTest {
     @Test void userCannotReadPrivateApprovalWarnings()throws Exception {
         String userToken=tx.execute(s->jwt.issueTokens(users.findById(user).orElseThrow()).accessToken());
         var r=call("GET","/admin/identities/"+user+"/approval-check",Map.of(),userToken);assertEquals(403,r.statusCode(),r.body());
+    }
+    HttpResponse<byte[]> image(String path,String bearer)throws Exception {
+        var request=HttpRequest.newBuilder(URI.create("http://localhost:"+port+"/api/v1"+path)).header("Authorization","Bearer "+bearer).GET().build();
+        return HttpClient.newHttpClient().send(request,HttpResponse.BodyHandlers.ofByteArray());
+    }
+    User demoAccount(){return tx.execute(status->{var u=account(UserRole.USER);u.setIdentityAdminApproved(true);return users.saveAndFlush(u);});}
+    String tokenFor(User u){return tx.execute(status->jwt.issueTokens(users.findById(u.getId()).orElseThrow()).accessToken());}
+    @Test void verifiedAdminApprovedAccountGetsPrivateIllustrationsWithoutCreatingKycEvidence()throws Exception {
+        var approved=demoAccount();String ownToken=tokenFor(approved);long count=identities.count(),claimCount=identityClaims.count();
+        var r=call("GET","/admin/identities/"+approved.getId(),Map.of(),token);assertEquals(200,r.statusCode(),r.body());
+        var dossier=json.readTree(r.body()).path("result");assertEquals("VERIFIED",dossier.path("verification").path("status").asString());assertEquals(6,dossier.path("demoFields").size());
+        assertTrue(dossier.path("documentNumber").asString().startsWith("DEMO-"));assertTrue(dossier.path("similarity").isNull()||dossier.path("similarity").isMissingNode());assertFalse(dossier.path("selfiePresent").asBoolean());
+        var mine=json.readTree(call("GET","/identity/me",Map.of(),ownToken).body()).path("result");
+        assertEquals(6,mine.path("demoFields").size());assertFalse(mine.path("documentConfirmed").asBoolean());assertFalse(mine.path("selfieVerified").asBoolean());assertFalse(mine.path("selfieUploaded").asBoolean());
+        for(String kind:List.of("face","selfie","front","back")){
+            var own=image("/identity/me/images/"+kind,ownToken);assertEquals(200,own.statusCode());assertTrue(own.headers().firstValue("content-type").orElse("").startsWith("image/svg+xml"));
+            assertTrue(new String(own.body(),java.nio.charset.StandardCharsets.UTF_8).contains("DEMO")||kind.equals("face")||kind.equals("selfie"));
+            var adminView=image("/admin/identities/"+approved.getId()+"/images/"+kind,token);assertEquals(200,adminView.statusCode());assertArrayEquals(own.body(),adminView.body());
+        }
+        assertEquals(count,identities.count());assertEquals(claimCount,identityClaims.count());assertFalse(submissions.existsById(approved.getId()));assertFalse(progressRecords.existsById(approved.getId()));
+        var assessment=approvalChecks.inspect(admin,approved.getId());assertTrue(assessment.incomplete());assertTrue(assessment.conflicts().isEmpty());
+    }
+    @Test void actualVerifiedImagesAndDocumentFieldsAreNeverReplacedByDemo()throws Exception {
+        var owner=demoAccount();byte[] actual={1,2,3,4};
+        tx.executeWithoutResult(status->{var i=new IdentityVerification();i.setUserId(owner.getId());i.setStatus("VERIFIED");
+            i.setFullName(crypto.encrypt("REAL SAVED NAME"));i.setDocumentNumber(crypto.encrypt("098765432109"));i.setDocumentNumberConfirmedAt(Instant.now());i.setSelfieVerifiedAt(Instant.now());
+            i.setFaceImage(crypto.encrypt(actual));i.setSelfieImage(crypto.encrypt(actual));i.setFrontImage(crypto.encrypt(actual));i.setBackImage(crypto.encrypt(actual));identities.saveAndFlush(i);});
+        String ownToken=tokenFor(owner);var mine=service.mine(owner.getId());assertTrue(mine.demoFields().isEmpty());assertEquals("REAL SAVED NAME",mine.documentFullName());assertEquals("098765432109",mine.documentNumber());
+        for(String kind:List.of("face","selfie","front","back")){var r=image("/identity/me/images/"+kind,ownToken);assertEquals(200,r.statusCode());assertArrayEquals(actual,r.body());assertTrue(r.headers().firstValue("content-type").orElse("").startsWith("image/jpeg"));}
+        var dossier=service.dossier(admin,owner.getId());assertTrue(dossier.demoFields().isEmpty());
+    }
+    @Test void partialRealProgressTakesPrecedenceOverSampleFieldsAndImages()throws Exception {
+        var owner=demoAccount();byte[] actual={7,8,9};
+        tx.executeWithoutResult(status->{var p=new IdentityProgress();p.setUserId(owner.getId());p.setFrontImage(crypto.encrypt(actual));p.setDocumentNumber(crypto.encrypt("098765432108"));progressRecords.saveAndFlush(p);});
+        var mine=service.mine(owner.getId());assertEquals("098765432108",mine.documentNumber());assertFalse(mine.demoFields().contains("documentNumber"));assertFalse(mine.demoFields().contains("front"));
+        assertEquals("/identity/progress/images/front",mine.frontUrl());assertArrayEquals(actual,service.adminImage(admin,owner.getId(),"front"));
+        assertTrue(service.dossier(admin,owner.getId()).demoFields().contains("back"));
+    }
+    @Test void demoImagesRemainPrivateAndUnverifiedAccountsDoNotGetSyntheticEvidence()throws Exception {
+        var owner=demoAccount();var stranger=tx.execute(status->account(UserRole.USER));String strangerToken=tokenFor(stranger);
+        var denied=image("/admin/identities/"+owner.getId()+"/images/face",strangerToken);assertEquals(403,denied.statusCode());
+        assertEquals(404,image("/identity/me/images/face",strangerToken).statusCode());
+        assertEquals(403,call("GET","/admin/identities/"+owner.getId(),Map.of(),strangerToken).statusCode());
     }
     @Test void missingOcrNumberStillCompletesProfile()throws Exception {
         tx.executeWithoutResult(s->submissions.findById(user).orElseThrow().setDocumentNumber(null));

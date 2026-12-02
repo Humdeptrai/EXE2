@@ -9,13 +9,13 @@ public interface IdentityProgressRepository extends JpaRepository<IdentityProgre
     @Query("select p.checkpoint as checkpoint from IdentityProgress p where p.userId = :id")
     Optional<CheckpointData> findCheckpoint(@Param("id") UUID id);
     interface Snapshot {
-        boolean getHasCheckpoint(); boolean getHasSelfie(); boolean getHasFront(); boolean getHasBack();
+        boolean getHasCheckpoint(); boolean getHasFace(); boolean getHasSelfie(); boolean getHasFront(); boolean getHasBack();
         boolean getSelfiePassed(); boolean getFrontPassed(); boolean getBackPassed(); boolean getFacePhotoUploaded();
         String getOutcomeReason(); String getFrontReason(); String getBackReason(); String getStatus(); byte[] getDocumentNumber();
         java.time.Instant getUpdatedAt(); long getVersion();
     }
     @Query("""
-        select (p.checkpoint is not null) as hasCheckpoint, (p.selfieImage is not null) as hasSelfie,
+        select (p.checkpoint is not null) as hasCheckpoint, (p.faceImage is not null) as hasFace, (p.selfieImage is not null) as hasSelfie,
             (p.frontImage is not null) as hasFront, (p.backImage is not null) as hasBack,
             p.selfiePassed as selfiePassed, p.frontPassed as frontPassed, p.backPassed as backPassed,
             p.facePhotoUploaded as facePhotoUploaded,

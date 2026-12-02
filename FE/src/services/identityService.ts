@@ -11,6 +11,7 @@ export type MyIdentity = {
   pendingReplacement: boolean;
   documentFullName: string | null;
   imageRevision: string;
+  demoFields?: string[];
   faceUrl: string | null; frontUrl: string | null; backUrl: string | null;
 };
 export type IdentityProgress = {

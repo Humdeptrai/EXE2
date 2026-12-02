@@ -51,7 +51,7 @@ export function Viewer({ src, alt, close }: { src: string; alt: string; close: (
       } else {
         const blob = await imageBlob(); const url = URL.createObjectURL(blob);
         const a = document.createElement("a"); a.href = url;
-        const ext = blob.type === "image/png" ? "png" : blob.type === "image/webp" ? "webp" : "jpg";
+        const ext = blob.type === "image/svg+xml" ? "svg" : blob.type === "image/png" ? "png" : blob.type === "image/webp" ? "webp" : "jpg";
         const name = alt.replace(/[\\/:*?"<>|]/g, "-").slice(0, 100) || "handsfree";
         a.download = /\.(png|jpe?g|webp)$/i.test(name) ? name : `${name}.${ext}`;
         document.body.appendChild(a); a.click(); a.remove();

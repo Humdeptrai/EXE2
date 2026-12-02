@@ -9,10 +9,14 @@ public interface IdentityService {
     record Status(UUID userId, String status, String reason, Instant submittedAt, Instant verifiedAt, boolean enabled) {}
     record QueueRow(UUID userId, String accountName, String status, String reason, Instant submittedAt, Instant verifiedAt, boolean adminApproved, boolean hasDossier) {}
     record Dossier(Status verification, String fullName, String documentData, Double similarity, Boolean live,
-                   String documentNumber, boolean pending, long version, boolean selfiePresent, boolean activeVerified) {}
+                   String documentNumber, boolean pending, long version, boolean selfiePresent, boolean activeVerified, java.util.List<String> demoFields) {
+        public Dossier(Status verification,String fullName,String documentData,Double similarity,Boolean live,String documentNumber,boolean pending,long version,boolean selfiePresent,boolean activeVerified){this(verification,fullName,documentData,similarity,live,documentNumber,pending,version,selfiePresent,activeVerified,java.util.List.of());}
+    }
     record MyIdentity(Status verification, String documentNumber, boolean documentConfirmed,
                       boolean selfieUploaded, boolean selfieVerified, String selfieUrl, boolean pendingReplacement,
-                      String faceUrl, String frontUrl, String backUrl, String documentFullName, String imageRevision) {}
+                      String faceUrl, String frontUrl, String backUrl, String documentFullName, String imageRevision, java.util.List<String> demoFields) {
+        public MyIdentity(Status verification,String documentNumber,boolean documentConfirmed,boolean selfieUploaded,boolean selfieVerified,String selfieUrl,boolean pendingReplacement,String faceUrl,String frontUrl,String backUrl,String documentFullName,String imageRevision){this(verification,documentNumber,documentConfirmed,selfieUploaded,selfieVerified,selfieUrl,pendingReplacement,faceUrl,frontUrl,backUrl,documentFullName,imageRevision,java.util.List.of());}
+    }
     record DocumentCorrection(String documentNumber, String reason, boolean pending, Long version) {}
     record ScanSubmission(byte[] front, byte[] back, byte[] face, byte[] selfie, String fullName,
                           String documentNumber, String evidence, double similarity, boolean approved, String reason, boolean live) {

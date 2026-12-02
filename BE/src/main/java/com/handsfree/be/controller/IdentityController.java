@@ -82,7 +82,8 @@ public class IdentityController {
         return image(identity.counterpartFace(id(a), match));
     }
     private ResponseEntity<byte[]> image(byte[] data) {
-        return ResponseEntity.ok().contentType(MediaType.IMAGE_JPEG).cacheControl(CacheControl.noStore())
+        boolean illustration=data.length>=4&&data[0]=='<'&&data[1]=='s'&&data[2]=='v'&&data[3]=='g';
+        return ResponseEntity.ok().contentType(illustration?MediaType.valueOf("image/svg+xml"):MediaType.IMAGE_JPEG).cacheControl(CacheControl.noStore())
                 .header("X-Content-Type-Options", "nosniff").body(data);
     }
 }

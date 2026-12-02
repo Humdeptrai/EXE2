@@ -37,6 +37,7 @@ public class IdentityServiceImpl implements com.handsfree.be.service.IdentitySer
     private final IdentityFeedbackService feedback;
     private final IdentityProgressRepository progress;
     private final com.handsfree.be.service.IdentityApprovalCheckService approvalChecks;
+    private final com.handsfree.be.service.IdentityDemoService demo;
 
 
     @Override
@@ -186,29 +187,50 @@ public class IdentityServiceImpl implements com.handsfree.be.service.IdentitySer
                 && active.getHasSelfie() && active.getDocumentNumberConfirmedAt() != null;
         boolean replacement = draft != null && active != null && "VERIFIED".equals(active.getStatus());
         var selected = !useActive && draft != null ? draft : active;
-        if (selected == null) return new MyIdentity(effectiveStatus(account.isIdentityAdminApproved(), new Status(user, "NOT_SUBMITTED", null, null, null, properties.isEnabled())),
-                null, false, false, false, null, false, null, null, null, null, "none");
+        if (selected == null) return completeDemo(new MyIdentity(effectiveStatus(account.isIdentityAdminApproved(), new Status(user, "NOT_SUBMITTED", null, account.getCreatedAt(), null, properties.isEnabled())),
+                null, false, false, false, null, false, null, null, null, null, "none"),account);
         boolean pending = selected == draft;
         var status = new Status(user, selected.getStatus(), selected.getReason(), selected.getSubmittedAt(),
                 pending ? null : selected.getVerifiedAt(), properties.isEnabled());
-        return new MyIdentity(effectiveStatus(account.isIdentityAdminApproved(),status), crypto.text(selected.getDocumentNumber()),
+        return completeDemo(new MyIdentity(effectiveStatus(account.isIdentityAdminApproved(),status), crypto.text(selected.getDocumentNumber()),
                 !pending && useActive && selected.getDocumentNumberConfirmedAt() != null,
                 selected.getHasSelfie(), !pending && useActive && selected.getSelfieVerifiedAt() != null,
                 selected.getHasSelfie() ? "/identity/me/selfie" : null, replacement,
                 selected.getHasFace() ? "/identity/me/images/face" : null,
                 selected.getHasFront() ? "/identity/me/images/front" : null,
                 selected.getHasBack() ? "/identity/me/images/back" : null, crypto.text(selected.getFullName()),
-                (pending ? "draft-" : "active-") + selected.getVersion());
+                (pending ? "draft-" : "active-") + selected.getVersion()),account);
     }
 
     @Override
     @org.springframework.transaction.annotation.Transactional(readOnly = true)
     public byte[] ownSelfie(UUID user) { return ownImage(user, "selfie"); }
 
+    private boolean present(String value) { return value != null && !value.isBlank(); }
+    private boolean progressImage(IdentityProgressRepository.Snapshot p,String kind) {
+        if(p==null)return false;
+        return switch(kind){case "face"->p.getHasFace();case "selfie"->p.getHasSelfie();case "front"->p.getHasFront();case "back"->p.getHasBack();default->false;};
+    }
+    private MyIdentity completeDemo(MyIdentity raw,com.handsfree.be.entity.User account) {
+        if(!"VERIFIED".equals(raw.verification().status()))return raw;
+        var sample=demo.profile(account.getId(),account.getFullName());
+        var p=progress.findSnapshot(account.getId()).orElse(null);var fields=new ArrayList<String>();
+        String[] kinds={"face","selfie","front","back"},urls={raw.faceUrl(),raw.selfieUrl(),raw.frontUrl(),raw.backUrl()};
+        for(int n=0;n<kinds.length;n++)if(!present(urls[n])){
+            if(progressImage(p,kinds[n]))urls[n]="/identity/progress/images/"+kinds[n];
+            else{urls[n]="/identity/me/images/"+kinds[n];fields.add(kinds[n]);}
+        }
+        String name=raw.documentFullName(),number=raw.documentNumber();
+        if(!present(name)){name=sample.fullName();fields.add("fullName");}
+        if(!present(number)&&p!=null)number=crypto.text(p.getDocumentNumber());
+        if(!present(number)){number=sample.documentNumber();fields.add("documentNumber");}
+        return new MyIdentity(raw.verification(),number,raw.documentConfirmed(),raw.selfieUploaded(),raw.selfieVerified(),urls[1],raw.pendingReplacement(),
+                urls[0],urls[2],urls[3],name,raw.imageRevision()+"-"+sample.revision(),List.copyOf(fields));
+    }
     @Override
     @org.springframework.transaction.annotation.Transactional(readOnly = true)
     public byte[] ownImage(UUID user, String kind) {
-        measure("identity.account", () -> access.active(user));
+        var account=measure("identity.account", () -> access.active(user));
         if (!Set.of("face", "front", "back", "selfie").contains(kind)) throw new AppException(ErrorCode.VALIDATION_FAILED);
         var active = measure("identity.active.read", () -> identities.findReadModel(user).orElse(null));
         boolean useActive = active != null && "VERIFIED".equals(active.getStatus())
@@ -216,9 +238,13 @@ public class IdentityServiceImpl implements com.handsfree.be.service.IdentitySer
         var data = measure("identity.image.read", () -> {
             if (!useActive && submissions.existsById(user)) return submissions.findImageData(user, kind);
             return identities.findImageData(user, kind);
-        }).map(com.handsfree.be.repository.IdentityImageData::getData)
-                .orElseThrow(() -> new AppException(ErrorCode.IDENTITY_NOT_FOUND));
-        return measure("identity.image.decrypt", () -> crypto.decrypt(data));
+        }).map(IdentityImageData::getData).orElse(null);
+        if(data!=null)return crypto.decrypt(data);
+        if(account.isIdentityAdminApproved()||active!=null&&"VERIFIED".equals(active.getStatus())){
+            var saved=progress.findImageData(user,kind).map(IdentityImageData::getData).orElse(null);
+            return saved!=null?crypto.decrypt(saved):demo.image(user,account.getFullName(),kind);
+        }
+        throw new AppException(ErrorCode.IDENTITY_NOT_FOUND);
     }
 
     @Override
@@ -319,25 +345,44 @@ public class IdentityServiceImpl implements com.handsfree.be.service.IdentitySer
             return summary(i);
         });
     }
+    @org.springframework.transaction.annotation.Transactional(readOnly=true)
     public Dossier dossier(UUID actor, UUID user) {
         access.operator(actor, true);
-        var i = get(user);
-        var draft = submissions.findById(user).orElse(null);
+        var account=users.findById(user).orElseThrow(()->new AppException(ErrorCode.USER_NOT_FOUND));
+        var i=identities.findById(user).orElse(null);var draft=submissions.findById(user).orElse(null);
         management.log(actor, "IDENTITY_VIEW", user.toString());
-        if (draft != null) return new Dossier(draftStatus(draft), crypto.text(draft.getFullName()), crypto.text(draft.getDocumentData()),
-                draft.getSimilarity(), draft.getLive(), crypto.text(draft.getDocumentNumber()), true, draft.getVersion(),
-                draft.getSelfieImage() != null, "VERIFIED".equals(i.getStatus()));
-        return new Dossier(summary(i), crypto.text(i.getFullName()), crypto.text(i.getDocumentData()), i.getSimilarity(), i.getLive(),
-                crypto.text(i.getDocumentNumber()), false, i.getVersion(), i.getSelfieImage() != null, "VERIFIED".equals(i.getStatus()));
+        Dossier raw;
+        if(draft!=null)raw=new Dossier(draftStatus(draft),crypto.text(draft.getFullName()),crypto.text(draft.getDocumentData()),draft.getSimilarity(),draft.getLive(),
+                crypto.text(draft.getDocumentNumber()),true,draft.getVersion(),draft.getSelfieImage()!=null,i!=null&&"VERIFIED".equals(i.getStatus()));
+        else if(i!=null)raw=new Dossier(effectiveStatus(account.isIdentityAdminApproved(),summary(i)),crypto.text(i.getFullName()),crypto.text(i.getDocumentData()),i.getSimilarity(),i.getLive(),
+                crypto.text(i.getDocumentNumber()),false,i.getVersion(),i.getSelfieImage()!=null,"VERIFIED".equals(i.getStatus()));
+        else if(account.isIdentityAdminApproved())raw=new Dossier(effectiveStatus(true,new Status(user,"NOT_SUBMITTED",null,account.getCreatedAt(),null,properties.isEnabled())),null,null,null,null,null,false,0,false,false);
+        else throw new AppException(ErrorCode.IDENTITY_NOT_FOUND);
+        if(!account.isIdentityAdminApproved()&&!raw.activeVerified())return raw;
+        var sample=demo.profile(user,account.getFullName());var fields=new ArrayList<String>();
+        var p=progress.findSnapshot(user).orElse(null);
+        for(String kind:List.of("face","selfie","front","back")){
+            boolean has=draft!=null?switch(kind){case "face"->draft.getFaceImage()!=null;case "selfie"->draft.getSelfieImage()!=null;case "front"->draft.getFrontImage()!=null;default->draft.getBackImage()!=null;}
+                    :i!=null&&switch(kind){case "face"->i.getFaceImage()!=null;case "selfie"->i.getSelfieImage()!=null;case "front"->i.getFrontImage()!=null;default->i.getBackImage()!=null;};
+            if(!has&&!progressImage(p,kind))fields.add(kind);
+        }
+        String name=raw.fullName(),number=raw.documentNumber();
+        if(!present(name)){name=sample.fullName();fields.add("fullName");}
+        if(!present(number)&&p!=null)number=crypto.text(p.getDocumentNumber());
+        if(!present(number)){number=sample.documentNumber();fields.add("documentNumber");}
+        return new Dossier(raw.verification(),name,raw.documentData(),raw.similarity(),raw.live(),number,raw.pending(),raw.version(),raw.selfiePresent(),raw.activeVerified(),List.copyOf(fields));
     }
+    @org.springframework.transaction.annotation.Transactional(readOnly=true)
     public byte[] adminImage(UUID actor, UUID user, String kind) {
         access.operator(actor, true);
-        var i = get(user);
-        var d = submissions.findById(user).orElse(null);
-        byte[] data = switch(kind) { case "front" -> d != null ? d.getFrontImage() : i.getFrontImage();
-            case "back" -> d != null ? d.getBackImage() : i.getBackImage(); case "face" -> d != null ? d.getFaceImage() : i.getFaceImage();
-            case "selfie" -> d != null ? d.getSelfieImage() : i.getSelfieImage(); default -> throw new AppException(ErrorCode.FORBIDDEN); };
-        if (data == null) throw new AppException(ErrorCode.IDENTITY_NOT_FOUND);
+        if(!Set.of("front","back","face","selfie").contains(kind))throw new AppException(ErrorCode.FORBIDDEN);
+        var account=users.findById(user).orElseThrow(()->new AppException(ErrorCode.USER_NOT_FOUND));
+        var data=(submissions.existsById(user)?submissions.findImageData(user,kind):identities.findImageData(user,kind)).map(IdentityImageData::getData).orElse(null);
+        if(data==null&&(account.isIdentityAdminApproved()||identities.existsByUserIdAndStatus(user,"VERIFIED"))){
+            data=progress.findImageData(user,kind).map(IdentityImageData::getData).orElse(null);
+            if(data==null)return demo.image(user,account.getFullName(),kind);
+        }
+        if(data==null)throw new AppException(ErrorCode.IDENTITY_NOT_FOUND);
         management.log(actor, "IDENTITY_IMAGE_VIEW", user + " " + kind);
         return crypto.decrypt(data);
     }
