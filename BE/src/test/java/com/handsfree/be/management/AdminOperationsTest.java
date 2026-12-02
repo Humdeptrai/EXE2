@@ -5,6 +5,7 @@ import com.handsfree.be.repository.*;
 import com.handsfree.be.service.*;
 import com.handsfree.be.serviceImpl.*;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.BeforeEach;
 import java.time.*;
 import java.util.*;
 import static org.junit.jupiter.api.Assertions.*;
@@ -14,8 +15,10 @@ class AdminOperationsTest {
  UserRepository users=mock(UserRepository.class);
  ManagementService audit=mock(ManagementService.class);IdentityRegistryService registry=mock(IdentityRegistryService.class);
  IdentityFeedbackService feedback=mock(IdentityFeedbackService.class);
- AdminOperationsService service=new AdminOperationsServiceImpl(access,users,audit,registry,feedback);
+ IdentityApprovalCheckService checks=mock(IdentityApprovalCheckService.class);
+ AdminOperationsService service=new AdminOperationsServiceImpl(access,users,audit,registry,feedback,checks);
  UUID actor=UUID.randomUUID(),owner=UUID.randomUUID();
+ @BeforeEach void setup(){when(checks.inspect(eq(actor),anyList())).thenAnswer(invocation -> ((List<UUID>)invocation.getArgument(1)).stream().map(id->new IdentityApprovalCheckService.Check(id,"Test","test@example.invalid",List.of(),false,"","clear")).toList());}
  @Test void nonAdminCannotReadOrWrite(){doThrow(new AppException(ErrorCode.FORBIDDEN)).when(access).operator(actor,true);assertThrows(AppException.class,()->service.approve(actor,new AdminOperationsService.ApprovalRequest(true,List.of(),"","reason",Instant.now())));verifyNoInteractions(users,registry,audit);}
  @Test void excludedAccountIsNeverLockedOrApprovedEvenAcrossBatchCandidates(){
   var kept=User.builder().id(owner).role(com.handsfree.be.constant.UserRole.USER).active(true).build();
@@ -41,4 +44,17 @@ class AdminOperationsTest {
 
  }
 
+ @Test @SuppressWarnings("unchecked") void warningsCannotBeBypassedAndAcknowledgedBatchApproves(){
+  var user=User.builder().id(owner).role(com.handsfree.be.constant.UserRole.USER).active(true).build();
+  when(users.findAll(any(org.springframework.data.jpa.domain.Specification.class),any(org.springframework.data.domain.Pageable.class))).thenReturn(new org.springframework.data.domain.PageImpl<>(List.of(user)));
+  when(users.lockById(owner)).thenReturn(Optional.of(user));
+  var warning=new IdentityApprovalCheckService.Check(owner,"Test","test@example.invalid",List.of(),true,"Missing evidence","snapshot");
+  when(checks.inspect(actor,List.of(owner))).thenReturn(List.of(warning));
+  var first=service.approve(actor,new AdminOperationsService.ApprovalRequest(false,List.of(owner),"","checked",null));
+  assertEquals(0,first.approved());assertEquals(1,first.warnings().size());assertFalse(user.isIdentityAdminApproved());verifyNoInteractions(audit,feedback);
+  var stale=service.approve(actor,new AdminOperationsService.ApprovalRequest(false,List.of(owner),"","checked",null,List.of(),Map.of(owner,"stale")));
+  assertEquals(0,stale.approved());assertFalse(user.isIdentityAdminApproved());
+  var approved=service.approve(actor,new AdminOperationsService.ApprovalRequest(false,List.of(owner),"","checked",null,List.of(),Map.of(owner,"snapshot")));
+  assertEquals(1,approved.approved());assertTrue(user.isIdentityAdminApproved());
+ }
 }

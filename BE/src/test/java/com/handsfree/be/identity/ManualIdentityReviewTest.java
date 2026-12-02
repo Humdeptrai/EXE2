@@ -42,7 +42,7 @@ class ManualIdentityReviewTest {
         feedback=mock(IdentityFeedbackService.class);progress=mock(IdentityProgressRepository.class);
         service=new IdentityServiceImpl(identities,mock(PlatformSettingsRepository.class),registry,submissions,appeals,mock(NotificationService.class),
                 users,access,properties,crypto,mock(FptIdentityClient.class),mock(TransactionTemplate.class),
-                mock(JobMatchRepository.class),mock(ContactAccess.class),mock(ManagementService.class),feedback,progress);
+                mock(JobMatchRepository.class),mock(ContactAccess.class),mock(ManagementService.class),feedback,progress,mock(IdentityApprovalCheckService.class));
         actor=UUID.randomUUID();user=UUID.randomUUID();
         var account=User.builder().id(user).role(UserRole.USER).active(true).fullName("Synthetic User").build();
         when(users.lockById(user)).thenReturn(Optional.of(account));

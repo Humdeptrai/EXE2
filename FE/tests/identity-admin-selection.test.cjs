@@ -65,3 +65,34 @@ test('all 99 accounts are listed through the full-account endpoint, with unsubmi
   assert.ok(requests.includes('/staff/identity-accounts'));assert.equal(requests.includes('/staff/identities'),false);assert.equal(table.querySelectorAll('tbody tr:last-child button').length,0);
  }finally{await act(async()=>renderer.unmount());dom.window.close();delete global.selectionApi;}
 });
+
+test('bulk duplicate warning pauses approval until admin acknowledges this evidence snapshot',async()=>{
+ const dom=setup(),React=req('react'),{act}=React,{createRoot}=req('react-dom/client'),calls=[];
+ const warning={userId:'new-account',accountName:'New Account',email:'new@example.test',incomplete:false,message:'Trùng số CCCD và nghi trùng khuôn mặt với tài khoản khác.',token:'current-evidence',conflicts:[{userId:'old-account',accountName:'Old Account',email:'old@example.test',kind:'DOCUMENT',similarity:null},{userId:'old-account',accountName:'Old Account',email:'old@example.test',kind:'FACE',similarity:.91}]};
+ global.selectionApi={async get(){return {data:{result:{content:[{id:'new-account',fullName:'New Account',email:'new@example.test',cutoff:'2026-12-02T00:00:00Z'}],totalElements:1}}};},async post(url,data){calls.push({url,data});return {data:{result:calls.length===1?{approved:0,remaining:1,warnings:[warning]}:{approved:1,remaining:0,warnings:[]}}};}};
+ const {Bulk}=await bundle(),renderer=createRoot(document.getElementById('root'));
+ const click=text=>act(async()=>[...document.querySelectorAll('button')].find(b=>b.textContent===text).click());
+ try{
+  await act(async()=>renderer.render(React.createElement(Bulk)));await act(async()=>document.querySelector('input[aria-label="Chọn New Account"]').click());await click('Duyệt 1 đã chọn');
+  await act(async()=>{const el=document.querySelector('textarea');Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(el,'Đã đối chiếu');el.dispatchEvent(new Event('input',{bubbles:true}));});
+  await click('Xác nhận duyệt');assert.equal(calls.length,1);assert.deepEqual(calls[0].data.warningTokens,{});
+  const dialog=document.querySelector('[role=dialog]');assert.match(dialog.textContent,/Trùng số CCCD/);assert.match(dialog.textContent,/Nghi trùng khuôn mặt/);assert.match(dialog.textContent,/Old Account/);assert.match(dialog.textContent,/old@example.test/);
+  assert.equal([...dialog.querySelectorAll('button')].find(b=>b.textContent==='Xác nhận duyệt').disabled,true);assert.equal(document.querySelector('.hf-user-notice-success'),null);
+  await act(async()=>dialog.querySelector('input[type=checkbox]').click());await click('Xác nhận duyệt');assert.equal(calls.length,2);assert.deepEqual(calls[1].data.warningTokens,{'new-account':'current-evidence'});assert.match(document.querySelector('.hf-user-notice-success').textContent,/Đã xác thực 1/);
+ }finally{await act(async()=>renderer.unmount());dom.window.close();delete global.selectionApi;}
+});
+
+test('single dossier shows related name and email and cannot approve until warning is acknowledged',async()=>{
+ const dom=setup(),React=req('react'),{act}=React,{createRoot}=req('react-dom/client'),{MemoryRouter}=req('react-router-dom'),calls=[];
+ const check={userId:'subject',accountName:'New Account',email:'new@example.test',incomplete:false,message:'Trùng số CCCD với tài khoản khác.',token:'dossier-snapshot',conflicts:[{userId:'old',accountName:'Old Account',email:'old@example.test',kind:'DOCUMENT',similarity:null}]};
+ global.selectionApi={async get(url){if(url.includes('/images/'))return new Promise(()=>{});if(url.endsWith('/approval-check'))return {data:{result:check}};if(url==='/admin/identities/subject')return {data:{result:{verification:{userId:'subject',status:'REVIEW_REQUIRED',reason:'Trùng CCCD',submittedAt:'2026-12-02T00:00:00Z'},fullName:'New Account',version:5,selfiePresent:true,pending:true}}};return {data:{result:{content:url==='/staff/identity-accounts'?[{userId:'subject',accountName:'New Account',status:'REVIEW_REQUIRED',hasDossier:true}]:[],totalElements:1,page:0,size:10,totalPages:1,last:true}}};},async post(url,data){calls.push({url,data});return {data:{result:{}}};}};
+ const {Page,AuthContext}=await bundle(),renderer=createRoot(document.getElementById('root'));
+ const click=text=>act(async()=>[...document.querySelectorAll('button')].find(b=>b.textContent===text).click());
+ try{
+  await act(async()=>renderer.render(React.createElement(MemoryRouter,null,React.createElement(AuthContext.Provider,{value:{user:{id:'admin',role:'ADMIN'}}},React.createElement(Page)))));await act(async()=>new Promise(r=>setTimeout(r,30)));await click('Xem CCCD & khuôn mặt');
+  const dialog=document.querySelector('[role=dialog]');assert.match(dialog.textContent,/Old Account/);assert.match(dialog.textContent,/old@example.test/);
+  await act(async()=>{for(const [el,val] of [[dialog.querySelector('section:last-child input'),'New Account'],[dialog.querySelector('section:last-child textarea'),'Đã kiểm tra ảnh']]){Object.getOwnPropertyDescriptor(el.tagName==='INPUT'?HTMLInputElement.prototype:HTMLTextAreaElement.prototype,'value').set.call(el,val);el.dispatchEvent(new Event('input',{bubbles:true}));}});
+  const approve=[...dialog.querySelectorAll('button')].find(b=>b.textContent.includes('Tôi đã kiểm tra hồ sơ'));assert.equal(approve.disabled,true);assert.equal(calls.length,0);
+  await act(async()=>dialog.querySelector('input[type=checkbox]').click());assert.equal(approve.disabled,false);await act(async()=>approve.click());assert.equal(calls.length,1);assert.equal(calls[0].data.warningToken,'dossier-snapshot');
+ }finally{await act(async()=>renderer.unmount());dom.window.close();delete global.selectionApi;}
+});

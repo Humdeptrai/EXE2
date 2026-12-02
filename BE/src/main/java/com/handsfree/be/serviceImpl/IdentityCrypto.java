@@ -29,6 +29,14 @@ public class IdentityCrypto {
             return java.util.HexFormat.of().formatHex(mac.doFinal(("handsfree:identity:number:v1:"+number).getBytes(StandardCharsets.UTF_8)));
         }catch(AppException e){throw e;}catch(Exception e){throw new AppException(ErrorCode.IDENTITY_NOT_CONFIGURED);}
     }
+    public String approvalToken(String value) {
+        try {
+            var mac = javax.crypto.Mac.getInstance("HmacSHA256");
+            mac.init(new SecretKeySpec(key().getEncoded(), "HmacSHA256"));
+            return HexFormat.of().formatHex(mac.doFinal(("handsfree:identity:approval:v1:" + value).getBytes(StandardCharsets.UTF_8)));
+        } catch (AppException e) { throw e; }
+        catch (Exception e) { throw new AppException(ErrorCode.IDENTITY_NOT_CONFIGURED); }
+    }
     public void validateKey() { key(); }
     public byte[] encrypt(byte[] plain) {
         try {

@@ -37,6 +37,7 @@ class ManualIdentityReviewHttpTest {
     @Autowired IdentityRegistryLockRepository mutex;
     @Autowired IdentityCrypto crypto;
     @Autowired IdentityService service;
+    @Autowired IdentityApprovalCheckService approvalChecks;
     @Autowired TransactionTemplate tx;
     @Autowired JwtService jwt;
     @Autowired ObjectMapper json;
@@ -76,9 +77,16 @@ class ManualIdentityReviewHttpTest {
     Map<String,Object> approval() {
         var d=submissions.findById(user).orElseThrow();
         return Map.of("approved",true,"version",d.getVersion(),"submittedAt",d.getSubmittedAt().toString(),
-                "fullName","Synthetic Name","reason","ADMIN inspected all supplied images");
+                "fullName","Synthetic Name","reason","ADMIN inspected all supplied images", "warningToken",approvalChecks.inspect(admin,user).token());
     }
-    @Test void browserPayloadApprovesDuplicateWithoutClaimAndPreservesOtherAccount()throws Exception {
+    @Test void duplicateRequiresWarningAcknowledgementAndPreservesOtherAccount()throws Exception {
+        var unchecked=new HashMap<>(approval());unchecked.remove("warningToken");
+        var blocked=call("POST","/admin/identities/"+user+"/review",unchecked,token);
+        assertEquals(409,blocked.statusCode(),blocked.body());
+        assertNotEquals("VERIFIED",identities.findById(user).orElseThrow().getStatus());
+        assertEquals("REQUESTED",appeals.findById(appealId).orElseThrow().getStatus());
+        var check=call("GET","/admin/identities/"+user+"/approval-check",Map.of(),token);
+        assertEquals(200,check.statusCode(),check.body());assertTrue(check.body().contains(existingOwner.toString()));assertTrue(check.body().contains("DOCUMENT"));
         var r=call("POST","/admin/identities/"+user+"/review",approval(),token);
         assertEquals(200,r.statusCode(),r.body());
         assertEquals("VERIFIED",identities.findById(user).orElseThrow().getStatus());
@@ -86,6 +94,31 @@ class ManualIdentityReviewHttpTest {
         assertEquals("RESOLVED",appeals.findById(appealId).orElseThrow().getStatus());
         assertEquals(admin,appeals.findById(appealId).orElseThrow().getClaimedBy());
         assertTrue(service.eligibility(user).eligible());assertTrue(service.mine(user).documentConfirmed());
+    }
+    @Test void evidenceChangesInvalidateAcknowledgement()throws Exception {
+        var oldApproval=approval();
+        tx.executeWithoutResult(s->{var d=submissions.findById(user).orElseThrow();d.setDocumentNumber(crypto.encrypt("098765432109"));});
+        var current=submissions.findById(user).orElseThrow();var body=new HashMap<>(oldApproval);body.put("version",current.getVersion());
+        var r=call("POST","/admin/identities/"+user+"/review",body,token);assertEquals(409,r.statusCode(),r.body());assertTrue(r.body().contains("40998"));
+        assertNotEquals("VERIFIED",identities.findById(user).orElseThrow().getStatus());
+    }
+    @Test void appealApprovalAlsoRequiresAcknowledgement()throws Exception {
+        var body=new HashMap<>(approval());body.remove("warningToken");
+        var r=call("POST","/admin/identity-appeals/"+appealId+"/review",body,token);assertEquals(409,r.statusCode(),r.body());
+        r=call("POST","/admin/identity-appeals/"+appealId+"/review",approval(),token);assertEquals(200,r.statusCode(),r.body());
+    }
+    @Test void bulkPreviewDoesNotApproveUntilWarningsAreAcknowledged()throws Exception {
+        var request=new HashMap<String,Object>();request.put("all",false);request.put("userIds",List.of(user));request.put("reason","Checked by admin");
+        var first=call("POST","/admin/identities/approve-selection",request,token);assertEquals(200,first.statusCode(),first.body());
+        var result=json.readTree(first.body()).path("result");assertEquals(0,result.path("approved").asInt());assertEquals(1,result.path("warnings").size());
+        assertFalse(users.findById(user).orElseThrow().isIdentityAdminApproved());
+        request.put("warningTokens",Map.of(user.toString(),result.path("warnings").get(0).path("token").asString()));
+        var last=call("POST","/admin/identities/approve-selection",request,token);assertEquals(200,last.statusCode(),last.body());
+        assertEquals(1,json.readTree(last.body()).path("result").path("approved").asInt());assertTrue(users.findById(user).orElseThrow().isIdentityAdminApproved());
+    }
+    @Test void userCannotReadPrivateApprovalWarnings()throws Exception {
+        String userToken=tx.execute(s->jwt.issueTokens(users.findById(user).orElseThrow()).accessToken());
+        var r=call("GET","/admin/identities/"+user+"/approval-check",Map.of(),userToken);assertEquals(403,r.statusCode(),r.body());
     }
     @Test void missingOcrNumberStillCompletesProfile()throws Exception {
         tx.executeWithoutResult(s->submissions.findById(user).orElseThrow().setDocumentNumber(null));

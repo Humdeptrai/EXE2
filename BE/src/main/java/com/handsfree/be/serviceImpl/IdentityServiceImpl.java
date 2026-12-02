@@ -36,6 +36,7 @@ public class IdentityServiceImpl implements com.handsfree.be.service.IdentitySer
     private final ManagementService management;
     private final IdentityFeedbackService feedback;
     private final IdentityProgressRepository progress;
+    private final com.handsfree.be.service.IdentityApprovalCheckService approvalChecks;
 
 
     @Override
@@ -150,7 +151,8 @@ public class IdentityServiceImpl implements com.handsfree.be.service.IdentitySer
             if (draft.getSelfieImage() == null || draft.getFaceImage() == null
                     || draft.getFrontImage() == null || draft.getBackImage() == null)
                 throw new AppException(ErrorCode.IDENTITY_REVIEW_CONFLICT);
-            management.log(actor,"IDENTITY_MANUAL_APPROVAL",user+" | Automated findings overridden; existing identity owners retained | "+reason);
+            approvalChecks.requireAcknowledged(actor,user,request.warningToken());
+            management.log(actor,"IDENTITY_MANUAL_APPROVAL",user+" | Cảnh báo danh tính đã được kiểm tra; tài khoản cũ được giữ nguyên | "+reason);
             publish(active, draft, name, "ADMIN đã duyệt: " + reason.substring(0, Math.min(reason.length(),480)));
             identities.saveAndFlush(active); submissions.delete(draft);
         } else {
@@ -461,7 +463,7 @@ public class IdentityServiceImpl implements com.handsfree.be.service.IdentitySer
         claimForManualAction(actor, a);
         var d=submissions.lockById(a.getUserId()).orElseThrow(() -> new AppException(ErrorCode.IDENTITY_REVIEW_CONFLICT));
         if(!Objects.equals(a.getSubmissionAt(),d.getSubmittedAt()) || request==null) throw new AppException(ErrorCode.IDENTITY_REVIEW_CONFLICT);
-        review(actor,a.getUserId(),new Review(request.approved(),d.getSubmittedAt(),request.fullName(),request.reason(),d.getVersion(),request.transferIdentity(),request.expectedIdentityOwner(),request.claimVersion()));
+        review(actor,a.getUserId(),new Review(request.approved(),d.getSubmittedAt(),request.fullName(),request.reason(),d.getVersion(),request.transferIdentity(),request.expectedIdentityOwner(),request.claimVersion(),request.warningToken()));
         return appealSummary(a);
     }
     private void claimForManualAction(UUID actor, com.handsfree.be.entity.IdentityAppeal appeal) {

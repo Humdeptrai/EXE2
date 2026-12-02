@@ -20,6 +20,7 @@ public class AdminOperationsServiceImpl implements AdminOperationsService {
  private final ManagementService audit;
  private final IdentityRegistryService registry;
  private final IdentityFeedbackService feedback;
+ private final IdentityApprovalCheckService approvalChecks;
  private Specification<User> pendingFilter(String search){
   if(search==null||search.length()>100)throw new AppException(ErrorCode.VALIDATION_FAILED);
   return (r,q,c)->{
@@ -59,14 +60,23 @@ public class AdminOperationsServiceImpl implements AdminOperationsService {
    filter=filter.and((r,q,c)->r.get("id").in(request.userIds()));
   }
   var batch=users.findAll(filter,PageRequest.of(0,100,Sort.by("id"))).getContent();int count=0;
-  for(User candidate:batch){
-   if(excludedIds.contains(candidate.getId()))continue;
+  // Progress uploads also take the user lock; freeze every candidate before checking the snapshot.
+  var lockedBatch=new ArrayList<User>();
+  for(var candidate:batch)if(!excludedIds.contains(candidate.getId())){
    var u=users.lockById(candidate.getId()).orElseThrow();
-   if(!u.isActive()||u.getRole()!=UserRole.USER||u.isIdentityAdminApproved())continue;
+   if(u.isActive()&&u.getRole()==UserRole.USER&&!u.isIdentityAdminApproved())lockedBatch.add(u);
+  }
+  var candidates=lockedBatch.stream().map(User::getId).toList();
+  var checks=candidates.isEmpty()?List.<IdentityApprovalCheckService.Check>of():approvalChecks.inspect(actor,candidates);
+  var tokens=request.warningTokens()==null?Map.<UUID,String>of():request.warningTokens();
+  var warnings=checks.stream().filter(IdentityApprovalCheckService.Check::requiresAcknowledgement).toList();
+  if(warnings.stream().anyMatch(c->!Objects.equals(tokens.get(c.userId()),c.token())))
+   return new ApprovalResult(0,users.count(filter),warnings);
+  for(User u:lockedBatch){
    u.setIdentityAdminApproved(true);users.save(u);count++;
-   audit.log(actor,"IDENTITY_ADMIN_EXEMPTION","user="+u.getId()+" reason="+request.reason().trim());
+   audit.log(actor,"IDENTITY_ADMIN_EXEMPTION","user="+u.getId()+" warningsAcknowledged="+warnings.stream().filter(c->c.userId().equals(u.getId())).count()+" reason="+request.reason().trim());
    feedback.send(u.getId(),"VERIFIED","ADMIN đã duyệt xác thực tài khoản. Tài khoản được tính là đã xác thực theo phê duyệt quản trị; kết quả quét khuôn mặt và giấy tờ cũ được giữ nguyên.",true);
   }
-  users.flush();return new ApprovalResult(count,users.count(filter));
+  users.flush();return new ApprovalResult(count,users.count(filter),List.of());
  }
 }

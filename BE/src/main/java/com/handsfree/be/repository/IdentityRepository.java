@@ -61,6 +61,9 @@ public interface IdentityRepository extends JpaRepository<IdentityVerification, 
         """)
     Optional<IdentityImageData> findImageData(@Param("id") UUID id, @Param("kind") String kind);
 
+    @Query("select i.userId as userId, i.version as version, i.documentNumber as documentNumber, i.documentData as documentData, (i.faceImage is not null or i.selfieImage is not null) as hasFace from IdentityVerification i")
+    List<IdentityApprovalEvidence> findApprovalEvidence();
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select i from IdentityVerification i where i.userId = :id")
     Optional<IdentityVerification> lockById(@Param("id") UUID id);

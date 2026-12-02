@@ -1,3 +1,5 @@
+import { SingleApprovalCheck } from "../components/IdentityApprovalWarnings";
+import { useIdentityApprovalCheck } from "../components/useIdentityApprovalCheck";
 import { RowNumberHeader, RowNumberCell } from "../components/TableRowNumber";
 import BulkIdentityApproval from "../components/BulkIdentityApproval";
 import UserNotice from "../../../components/feedback/UserNotice";
@@ -34,6 +36,7 @@ export default function IdentityReviewPage() {
   const [rows, setRows] = useState<State[]>([]); const { page, size, setSize, setPage, search, state, apply } = useOperatorFilters(); const [total,setTotal] = useState(0); const [last, setLast] = useState(true);
   const [backfillMessage, setBackfillMessage] = useState<{ tone: "success" | "info"; text: string } | null>(null);
   const [error, setError] = useState(""); const [loading, setLoading] = useState(false); const [detail, setDetail] = useState<Dossier | null>(null);
+  const approvalCheck = useIdentityApprovalCheck(admin ? detail?.verification.userId : undefined, detail?.version);
   const load = useCallback(async (signal?: AbortSignal) => {
     setLoading(true); setError("");
     try { const result = await getOperatorPage<State>("/staff/identity-accounts", { page, size, search, state }, signal); if (signal?.aborted) return; setRows(result.content); setLast(result.last); setTotal(result.totalElements); }
@@ -52,14 +55,14 @@ export default function IdentityReviewPage() {
     return () => window.clearTimeout(timer);
   }, [admin]);
   async function review(approved: boolean) {
-    if (!detail || reviewing) return;
+    if (!detail || reviewing || approved && !approvalCheck.canApprove) return;
     setReviewing(true); setError("");
     try {
       await api.post(`/admin/identities/${detail.verification.userId}/review`, {
-        approved, transferIdentity: false, version: detail.version, submittedAt: detail.verification.submittedAt, fullName: reviewName.trim(), reason: reviewReason.trim(),
+        approved, warningToken: approved && approvalCheck.acknowledged ? approvalCheck.check?.token : undefined, transferIdentity: false, version: detail.version, submittedAt: detail.verification.submittedAt, fullName: reviewName.trim(), reason: reviewReason.trim(),
       });
       setDetail(null); await load();
-    } catch (e) { setError(getApiErrorMessage(e, "Không xử lý được hồ sơ. Hãy tải lại nếu hồ sơ đã thay đổi.")); }
+    } catch (e) { setError(getApiErrorMessage(e, "Không xử lý được hồ sơ. Hãy tải lại nếu hồ sơ đã thay đổi.")); if (approved) approvalCheck.reload(); }
     finally { setReviewing(false); }
   }
   async function correctDocument() {
@@ -89,7 +92,8 @@ export default function IdentityReviewPage() {
     {error && <p className="op-notice" role="alert">{error}</p>}
     <section className="op-card op-table-card"><div className="op-section-heading"><h2>Tất cả hồ sơ xác thực</h2><p>Hiển thị toàn bộ tài khoản. Tài khoản được ADMIN duyệt tính là Đã xác thực; tài khoản chưa được duyệt và chưa gửi hồ sơ hiện Chưa gửi.</p></div><FilterBar search={search} state={state} options={labels} onApply={apply} total={total} /><div className="op-table-scroll"><table className="op-table"><thead><tr><RowNumberHeader/><th>Tài khoản</th><th>Trạng thái</th><th>Ngày gửi</th><th>Kết quả</th>{admin && <th>Hồ sơ riêng tư</th>}</tr></thead><tbody>{rows.map((r, index) => <tr key={r.userId}><RowNumberCell index={index} page={page} size={size}/><td className="op-cell-primary" title={r.userId}>{r.accountName || "Chưa có tên"}</td><td><StatusBadge value={r.status} label={labels[r.status]} /></td><td>{r.submittedAt ? new Date(r.submittedAt).toLocaleString("vi-VN") : "—"}</td><td>{r.reason}</td>{admin && <td><div className="op-row-actions">{r.adminApproved && <button className="op-row-button" onClick={() => setApprovedDetail(r)}>Xem thông tin duyệt</button>}{r.hasDossier !== false && <button className="op-row-button primary" onClick={() => void view(r.userId)}>Xem CCCD & khuôn mặt</button>}</div></td>}</tr>)}</tbody></table>{loading && <p role="status">Đang tải…</p>}{!loading && !rows.length && <p className="op-empty">Chưa có hồ sơ</p>}</div><Pagination page={page} last={last} total={total} loading={loading} onPage={setPage} size={size} onSize={setSize} /></section>
     {approvedDetail && <OperatorModal title="Tài khoản đã xác thực" onClose={() => setApprovedDetail(null)}><p><strong>{approvedDetail.accountName || "Người dùng"}</strong></p><StatusBadge value="VERIFIED" label="Đã xác thực"/><p>{approvedDetail.reason}</p><p>Nguồn xác thực: ADMIN phê duyệt. Kết quả quét và giấy tờ cũ được lưu riêng để đối soát.</p><p className="op-mono">ID tài khoản: {approvedDetail.userId}</p></OperatorModal>}
-    {detail && <OperatorModal variant="wide" title="Hồ sơ danh tính riêng tư" onClose={() => { if (!reviewing) setDetail(null); }}><div className="op-review-summary"><StatusBadge value={detail.verification.status} label={labels[detail.verification.status]} /><p><strong>Lý do / kết quả:</strong> {detail.verification.reason || "Chưa có thông tin"}</p></div><p>Họ tên được xác nhận: {detail.fullName || "Chưa xác thực"}</p><p>Điểm so khớp: {detail.similarity ?? "—"} · Kiểm tra động tác/PAD: {detail.live ? "Đạt kiểm tra của nguồn xử lý" : "Chưa đạt"}</p><section className="op-evidence-section"><h3>Bằng chứng xác minh</h3><div className="op-identity-images">{(detail.selfiePresent ? ["front", "back", "face", "selfie"] : ["front", "back", "face"]).map(kind => <PrivateImage key={`${detail.verification.userId}-${detail.pending}-${detail.version}-${kind}`} user={detail.verification.userId} kind={kind} />)}</div></section><details><summary>Nội dung OCR và thông tin kiểm tra</summary><pre style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", fontSize: 12 }}>{detail.documentData || "Chưa có dữ liệu"}</pre></details><p className="op-muted">Hồ sơ VERIFIED có thể được xác minh tự động hoặc duyệt thủ công; xem lý do để biết nguồn xác minh. ADMIN duyệt thủ công khi đủ ảnh sẽ hoàn tất xác minh, bỏ qua OCR, so khớp và trùng danh tính. Tài khoản đã xác minh khác được giữ nguyên. Kiểm tra này không xác nhận giấy tờ do cơ quan nhà nước cấp.</p>
+    {detail && <OperatorModal variant="wide" title="Hồ sơ danh tính riêng tư" onClose={() => { if (!reviewing) setDetail(null); }}><div className="op-review-summary"><StatusBadge value={detail.verification.status} label={labels[detail.verification.status]} /><p><strong>Lý do / kết quả:</strong> {detail.verification.reason || "Chưa có thông tin"}</p></div><p>Họ tên được xác nhận: {detail.fullName || "Chưa xác thực"}</p><p>Điểm so khớp: {detail.similarity ?? "—"} · Kiểm tra động tác/PAD: {detail.live ? "Đạt kiểm tra của nguồn xử lý" : "Chưa đạt"}</p><section className="op-evidence-section"><h3>Bằng chứng xác minh</h3><div className="op-identity-images">{(detail.selfiePresent ? ["front", "back", "face", "selfie"] : ["front", "back", "face"]).map(kind => <PrivateImage key={`${detail.verification.userId}-${detail.pending}-${detail.version}-${kind}`} user={detail.verification.userId} kind={kind} />)}</div></section><details><summary>Nội dung OCR và thông tin kiểm tra</summary><pre style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", fontSize: 12 }}>{detail.documentData || "Chưa có dữ liệu"}</pre></details><p className="op-muted">Hồ sơ VERIFIED có thể được xác minh tự động hoặc duyệt thủ công; xem lý do để biết nguồn xác minh. ADMIN có thể duyệt thủ công khi đủ ảnh. Hệ thống kiểm tra và cảnh báo trùng CCCD/khuôn mặt trước khi duyệt; cảnh báo cần được xác nhận riêng. Tài khoản đã xác minh khác được giữ nguyên. Kiểm tra này không xác nhận giấy tờ do cơ quan nhà nước cấp.</p>
+      {admin && <SingleApprovalCheck state={approvalCheck} busy={reviewing}/>}
       {detail.activeVerified && detail.pending && <p className="op-notice">Đây là bản cập nhật. Hồ sơ đã xác minh vẫn có hiệu lực cho đến khi bản mới được duyệt.</p>}
       {!detail.selfiePresent && <p className="op-notice">Hồ sơ cũ chưa có selfie riêng. Người dùng cần thực hiện quy trình xác minh mới.</p>}
       {admin && <section style={{ display: "grid", gap: 12, margin: "16px 0" }}>
@@ -102,7 +106,7 @@ export default function IdentityReviewPage() {
         <label>Họ tên trên CCCD đã kiểm tra<input className="op-input" style={{ display: "block", width: "100%", marginTop: 6 }} value={reviewName} maxLength={100} disabled={reviewing} onChange={e => setReviewName(e.target.value)} /></label>
         <label>Lý do duyệt / từ chối<textarea className="op-input" style={{ display: "block", width: "100%", marginTop: 6 }} value={reviewReason} maxLength={500} disabled={reviewing} onChange={e => setReviewReason(e.target.value)} /></label>
         {error && <p className="op-notice" role="alert">{error}</p>}
-        <button className="op-button" disabled={reviewing || !detail.selfiePresent || reviewName.trim().length < 2 || !reviewReason.trim()} onClick={() => void review(true)}>Tôi đã kiểm tra hồ sơ — duyệt xác minh</button>
+        <button className="op-button" disabled={reviewing || !approvalCheck.canApprove || !detail.selfiePresent || reviewName.trim().length < 2 || !reviewReason.trim()} onClick={() => void review(true)}>Tôi đã kiểm tra hồ sơ — duyệt xác minh</button>
         <button className="op-button danger" disabled={reviewing || !reviewReason.trim()} onClick={() => void review(false)}>Từ chối và yêu cầu gửi lại</button>
       </section>}</OperatorModal>}
   </div>;

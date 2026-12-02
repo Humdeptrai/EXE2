@@ -31,6 +31,9 @@ public interface IdentityProgressRepository extends JpaRepository<IdentityProgre
         """)
     Optional<IdentityImageData> findImageData(@Param("id") UUID id, @Param("kind") String kind);
 
+    @Query("select p.userId as userId, p.version as version, p.documentNumber as documentNumber, p.checkpoint as documentData, (p.faceImage is not null or p.selfieImage is not null) as hasFace from IdentityProgress p")
+    List<IdentityApprovalEvidence> findApprovalEvidence();
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select p from IdentityProgress p where p.userId=:id")
     Optional<IdentityProgress> lockById(@Param("id") UUID id);

@@ -1,3 +1,5 @@
+import IdentityApprovalWarnings from "./IdentityApprovalWarnings";
+import type { ApprovalCheck } from "../../../services/identityApprovalService";
 import { RowNumberHeader, RowNumberCell } from "./TableRowNumber";
 import { useEffect, useRef, useState } from "react";
 import api from "../../../config/axios";
@@ -19,6 +21,7 @@ export default function BulkIdentityApproval({ onApproved }: { onApproved?: () =
   const [loading, setLoading] = useState(true), [busy, setBusy] = useState(false);
   const [error, setError] = useState(""), [message, setMessage] = useState(""), [reason, setReason] = useState("");
   const [confirm, setConfirm] = useState<Confirmation | null>(null);
+  const [warnings, setWarnings] = useState<ApprovalCheck[]>([]), [acknowledged, setAcknowledged] = useState(false), [completed, setCompleted] = useState(0);
   const lock = useRef(false);
   const cutoff = selection.all ? selection.cutoff : undefined;
   const selectedCount = selection.all ? Math.max(0, total - selection.excluded.length) : selection.ids.length;
@@ -49,26 +52,32 @@ export default function BulkIdentityApproval({ onApproved }: { onApproved?: () =
   }
 
   async function approve() {
-    if (lock.current || !reason.trim() || !confirm) return;
+    if (lock.current || !reason.trim() || !confirm || warnings.length > 0 && !acknowledged) return;
     lock.current = true; setBusy(true); setError(""); setMessage("");
-    let done = 0;
+    let done = completed;
     try {
       let remaining: number;
       do {
-        const response = await api.post<ApiResponse<{ approved: number; remaining: number }>>("/admin/identities/approve-selection", {
+        const response = await api.post<ApiResponse<{ approved: number; remaining: number; warnings?: ApprovalCheck[] }>>("/admin/identities/approve-selection", {
           all: confirm.all, cutoff: confirm.cutoff, userIds: confirm.all ? [] : confirm.ids,
+          warningTokens: acknowledged ? Object.fromEntries(warnings.map(w => [w.userId, w.token])) : {},
           excludedUserIds: confirm.all ? confirm.excluded : [], search: confirm.search, reason: reason.trim(),
         });
+        if (response.data.result.warnings?.length) {
+          setWarnings(response.data.result.warnings); setAcknowledged(false); setCompleted(done);
+          return;
+        }
         done += response.data.result.approved; remaining = response.data.result.remaining;
         if (confirm.all && remaining > 0 && response.data.result.approved === 0) throw new Error("Không có tài khoản mới được xử lý.");
       } while (confirm.all && remaining > 0);
       setMessage(`Đã xác thực ${done} tài khoản theo phê duyệt ADMIN. Đã gửi thông báo tới người dùng.`);
-      setConfirm(null); setReason(""); setSelection(emptySelection()); setPage(0);
+      setConfirm(null); setReason(""); setWarnings([]); setAcknowledged(false); setCompleted(0); setSelection(emptySelection()); setPage(0);
     } catch (error) {
+      setCompleted(done);
       setError(`Đã duyệt ${done} tài khoản. ` + getApiErrorMessage(error, "Phần còn lại chưa hoàn tất; tải lại danh sách để thử lại."));
     } finally {
       lock.current = false; setBusy(false); setLoading(true); setRevision(value => value + 1);
-      if (done > 0) onApproved?.();
+      if (done > completed) onApproved?.();
     }
   }
 
@@ -91,13 +100,15 @@ export default function BulkIdentityApproval({ onApproved }: { onApproved?: () =
       <button className="op-button secondary" disabled={busy || loading || (page + 1) * 10 >= total} onClick={() => { setLoading(true); setPage(value => value + 1); }}>Trang sau</button>
       {!selection.all && <button className="op-button secondary" disabled={busy || loading || !total || !rows[0]?.cutoff} onClick={() => { setLoading(true); setSelection({ all: true, ids: [], excluded: [], cutoff: rows[0].cutoff }); }}>Chọn tất cả</button>}
       {(selection.all || selectedCount > 0) && <button className="op-button secondary" disabled={busy || loading} onClick={() => { if (selection.all) setLoading(true); setSelection(emptySelection()); }}>Bỏ chọn tất cả</button>}
-      {selectedCount > 0 && <button className="op-button" disabled={busy || loading} onClick={() => { setConfirm({ ...selection, ids: [...selection.ids], excluded: [...selection.excluded], search, count: selectedCount }); setReason(""); }}>Duyệt {selectedCount} đã chọn</button>}
+      {selectedCount > 0 && <button className="op-button" disabled={busy || loading} onClick={() => { setConfirm({ ...selection, ids: [...selection.ids], excluded: [...selection.excluded], search, count: selectedCount }); setReason(""); setWarnings([]); setAcknowledged(false); setCompleted(0); }}>Duyệt {selectedCount} đã chọn</button>}
     </div>
     {confirm && <OperatorModal title="Xác nhận duyệt xác thực" onClose={() => { if (!lock.current) setConfirm(null); }}>
       <p>{confirm.all ? `Duyệt ${confirm.count} tài khoản trong kết quả tìm kiếm, gồm các trang chưa mở; loại trừ ${confirm.excluded.length} tài khoản đã bỏ chọn.` : `Duyệt ${confirm.count} tài khoản đã chọn.`} Các tài khoản được tính là Đã xác thực theo quyết định ADMIN. Thao tác và lý do được lưu vào nhật ký.</p>
+      {completed > 0 && <p role="status">Đã duyệt {completed} tài khoản. Những tài khoản có cảnh báo bên dưới chưa được duyệt.</p>}
+      {warnings.length > 0 && <IdentityApprovalWarnings checks={warnings} acknowledged={acknowledged} onAcknowledge={setAcknowledged} busy={busy}/>}
       <label>Lý do<textarea required maxLength={500} disabled={busy} value={reason} onChange={event => setReason(event.target.value)}/></label>
       {error && <UserNotice error message={error}/>}
-      <button className="op-button" disabled={busy || !reason.trim()} onClick={() => void approve()}>{busy ? "Đang duyệt…" : "Xác nhận duyệt"}</button>
+      <button className="op-button" disabled={busy || !reason.trim() || warnings.length > 0 && !acknowledged} onClick={() => void approve()}>{busy ? "Đang duyệt…" : "Xác nhận duyệt"}</button>
     </OperatorModal>}
   </section>;
 }

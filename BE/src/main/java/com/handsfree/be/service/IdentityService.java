@@ -43,12 +43,13 @@ public interface IdentityService {
     record Eligibility(boolean eligible, boolean profileComplete, boolean identityVerified,
                        String identityStatus, java.util.List<String> missingRequirements, boolean selfieVerified, boolean documentConfirmed, boolean matchingRequirementsEnabled, boolean adminApproved) {}
     Eligibility eligibility(UUID user);
-    record Review(boolean approved, Instant submittedAt, String fullName, String reason, Long version, Boolean transferIdentity, UUID expectedIdentityOwner, Long claimVersion) {
+    record Review(boolean approved, Instant submittedAt, String fullName, String reason, Long version, Boolean transferIdentity, UUID expectedIdentityOwner, Long claimVersion, String warningToken) {
         public Review {
             // Optional legacy field: manual ADMIN decisions never transfer ownership.
             if (transferIdentity == null) transferIdentity = false;
         }
-        public Review(boolean approved,Instant submittedAt,String fullName,String reason,Long version){this(approved,submittedAt,fullName,reason,version,false,null,null);}
+        public Review(boolean approved,Instant submittedAt,String fullName,String reason,Long version,Boolean transferIdentity,UUID expectedIdentityOwner,Long claimVersion){this(approved,submittedAt,fullName,reason,version,transferIdentity,expectedIdentityOwner,claimVersion,null);}
+        public Review(boolean approved,Instant submittedAt,String fullName,String reason,Long version){this(approved,submittedAt,fullName,reason,version,false,null,null,null);}
     }
     Status review(UUID actor, UUID user, Review request);
     Status status(UUID user);

@@ -35,6 +35,7 @@ public enum ErrorCode {
     MAP_RATE_LIMIT(42980, HttpStatus.TOO_MANY_REQUESTS, "Bạn tìm địa chỉ quá nhanh hoặc đã đạt hạn mức. Vui lòng thử lại sau."),
     PROFILE_REQUIRED(40361, HttpStatus.FORBIDDEN, "Vui lòng hoàn thiện họ tên, số điện thoại hợp lệ và nơi ở trước khi đăng hoặc nhận việc"),
     IDENTITY_APPEAL_BUSY(40996, HttpStatus.CONFLICT, "Hồ sơ đang chờ ADMIN xét duyệt. Xem yêu cầu đã gửi trước khi thực hiện lại."),
+    IDENTITY_APPROVAL_WARNING(40998, HttpStatus.CONFLICT, "Có cảnh báo danh tính cần ADMIN kiểm tra và xác nhận lại trước khi duyệt. Hãy kiểm tra trùng danh tính lại."),
     IDENTITY_REVIEW_CONFLICT(40961, HttpStatus.CONFLICT, "Hồ sơ đã thay đổi, đã xử lý hoặc chưa được bạn nhận xử lý. Vui lòng tải lại hồ sơ"),
     JOB_HAS_MATCH_HISTORY(40914, HttpStatus.CONFLICT, "Bài đã có lịch sử matching nên không thể xóa. Giữ bài đã hủy để bảo toàn lịch sử thanh toán"),
     IDENTITY_REQUIRED(40360, HttpStatus.FORBIDDEN, "Vui lòng xác thực danh tính trước khi đăng bài hoặc nhận việc"),
