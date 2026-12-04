@@ -214,7 +214,7 @@ export default function WalletPage() {
                   #{o.orderCode} · {formatVnd(o.amount)}
                 </p>
                 <p className="text-xs text-slate-500">
-                  {({ CREATED: "Đang tạo", PENDING: "Chờ xác nhận", PAID: "Đã cộng tiền", CANCELLED: "Đã hủy", EXPIRED: "Đã hết hạn" } as Record<string, string>)[o.status] || o.status} · {new Date(o.createdAt).toLocaleString("vi-VN")}
+                  {({ CREATED: "Đang tạo", PENDING: "Chờ xác nhận", PAID: "Nạp thành công", CANCELLED: "Đã hủy", EXPIRED: "Đã hết hạn" } as Record<string, string>)[o.status] || o.status} · {new Date(o.createdAt).toLocaleString("vi-VN")}
                 </p>
               </div>
               <div className="flex gap-2">

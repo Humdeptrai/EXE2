@@ -15,6 +15,7 @@ public class AdminWalletServiceImpl implements AdminWalletService {
  private final AccountAccess access;private final UserRepository users;private final WalletTopUpRepository topups;
  private final AdminWalletCreditRepository credits;private final WalletEntryRepository entries;private final ModerationReportRepository reports;
  private final ManagementService management;private final NotificationService notifications;private final WalletService wallet;
+ private final AdminCreditTopUpService creditTopups;
  private Receipt receipt(AdminWalletCredit c){return new Receipt(c.getRequestId(),c.getOwnerId(),c.getAmount(),c.getBalanceAfter(),c.getOrderCode());}
  private Receipt retry(AdminWalletCredit prior,UUID actor,UUID user,Credit request){
   if(!prior.getActorId().equals(actor)||!prior.getOwnerId().equals(user)||prior.getAmount().compareTo(request.amount())!=0||!prior.getReason().equals(request.reason().trim())||!Objects.equals(prior.getOrderCode(),request.orderCode())||!Objects.equals(prior.getReportId(),request.reportId()))throw new AppException(ErrorCode.PAYMENT_MISMATCH);
@@ -39,8 +40,9 @@ public class AdminWalletServiceImpl implements AdminWalletService {
     .dedupeKey("ADMIN_CREDIT:"+request.requestId()).description("ADMIN cộng tiền có đối soát · "+request.requestId()).occurredAt(Instant.now()).build());
   }
   var c=new AdminWalletCredit();c.setRequestId(request.requestId());c.setActorId(actor);c.setOwnerId(owner);c.setAmount(request.amount());c.setBalanceAfter(user.getWalletBalance());c.setReason(request.reason().trim());c.setOrderCode(request.orderCode());c.setReportId(request.reportId());c.setCreatedAt(Instant.now());credits.saveAndFlush(c);
+  creditTopups.normalize(c.getRequestId());
   management.log(actor,"ADMIN_WALLET_CREDIT","user="+owner+" amount="+request.amount()+" order="+request.orderCode()+" report="+request.reportId()+" request="+request.requestId()+" | "+request.reason().trim());
-  notifications.create(user,NotificationType.PAYMENT_RECEIVED,"Ví đã được cộng tiền","Bộ phận quản trị đã cộng "+java.text.NumberFormat.getIntegerInstance(java.util.Locale.forLanguageTag("vi-VN")).format(request.amount())+"đ vào ví. Mở ví để xem lịch sử.",request.requestId(),"/wallet");
+  notifications.create(user,NotificationType.PAYMENT_RECEIVED,"Nạp tiền thành công","Đã nạp thành công "+java.text.NumberFormat.getIntegerInstance(java.util.Locale.forLanguageTag("vi-VN")).format(request.amount())+"đ vào ví. Mở ví để xem lịch sử.",request.requestId(),"/wallet");
   return receipt(c);
  }
 }

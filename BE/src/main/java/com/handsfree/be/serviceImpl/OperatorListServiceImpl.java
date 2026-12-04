@@ -79,6 +79,22 @@ public class OperatorListServiceImpl implements OperatorListService {
                     sq.select(payment.get("jobMatch").get("id")).where(cb.equal(payment.get("status"),com.handsfree.be.constant.PaymentStatus.PAID));
                     and.add(cb.equal(root.get("status"),com.handsfree.be.constant.MatchStatus.ACTIVE));
                     and.add(state.equals("CONNECTED") ? root.get("id").in(sq) : cb.not(root.get("id").in(sq)));
+                } else if(root.getJavaType()==WalletEntry.class && Set.of("CONSUMER","PROVIDER").contains(state)) {
+                    // Connection transactions follow the role in that matching, even after a mode switch.
+                    var matchQuery=query.subquery(UUID.class); var match=matchQuery.from(JobMatch.class);
+                    var matchId=((JpaExpression<?>)match.get("id")).cast(String.class);
+                    var ownerId=((JpaExpression<?>)root.get("ownerId")).cast(String.class);
+                    var suffix=cb.concat(cb.concat(matchId,":"),ownerId);
+                    matchQuery.select(match.get("id")).where(
+                        cb.equal(match.get(state.equals("CONSUMER")?"consumer":"provider").get("id"),root.get("ownerId")),
+                        cb.or(cb.equal(root.get("dedupeKey"),cb.concat("CONNECT:",suffix)),
+                              cb.equal(root.get("dedupeKey"),cb.concat("REFUND:",suffix))));
+                    // A top-up has no matching: use the account's selected mode.
+                    var ownerQuery=query.subquery(UUID.class); var owner=ownerQuery.from(User.class);
+                    ownerQuery.select(owner.get("id")).where(cb.equal(owner.get("currentMode"),
+                        com.handsfree.be.constant.UserMode.valueOf(state)));
+                    and.add(cb.or(cb.exists(matchQuery), cb.and(
+                        cb.not(root.get("kind").in("CONNECTION_FEE","REFUND")),root.get("ownerId").in(ownerQuery))));
                 } else if(root.getJavaType()==User.class && Set.of("ACTIVE_USER","LOCKED_USER").contains(state)) {
                     and.add(cb.equal(root.get("active"),state.equals("ACTIVE_USER")));
                 } else if(root.getJavaType()==JobPost.class && Set.of("HIDDEN","VISIBLE").contains(state)) {
